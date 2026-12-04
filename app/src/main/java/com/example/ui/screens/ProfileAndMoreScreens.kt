@@ -289,7 +289,7 @@ fun MoreHubScreen(
             AwaazStaggeredReveal(index = 2) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Profile Details & Options",
+                        text = "Profile Details",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = AwaazDeepChocolate
@@ -298,154 +298,26 @@ fun MoreHubScreen(
                     ProfileOptionRowCard(
                         icon = Icons.Outlined.Person,
                         label = "Full Name & Bio",
-                        value = profile.name,
-                        onClick = { showEditDialog = true }
+                        value = profile.name
                     )
 
                     ProfileOptionRowCard(
                         icon = Icons.Outlined.School,
                         label = "Department & Semester",
-                        value = "${profile.department} • ${profile.semester}",
-                        onClick = { showEditDialog = true }
+                        value = "${profile.department} • ${profile.semester}"
                     )
 
                     ProfileOptionRowCard(
                         icon = Icons.Outlined.Badge,
                         label = "University Roll Number",
-                        value = profile.rollNumber,
-                        onClick = { showEditDialog = true }
+                        value = profile.rollNumber
                     )
 
                     ProfileOptionRowCard(
                         icon = Icons.Outlined.Email,
                         label = "University Email",
-                        value = profile.email,
-                        onClick = { showEditDialog = true }
+                        value = profile.email
                     )
-
-                    ProfileOptionRowCard(
-                        icon = Icons.Outlined.PhotoCamera,
-                        label = "Profile Photo",
-                        value = if (profile.avatarUri.isNullOrBlank()) "Tap to upload a custom photo" else "Tap to change profile photo",
-                        onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
-                    )
-                }
-            }
-        }
-
-        // Student Activity Tabs
-        item {
-            AwaazStaggeredReveal(index = 3) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "My Activity",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = AwaazDeepChocolate
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(tabs.indices.toList()) { idx ->
-                            AwaazCategoryChip(
-                                label = tabs[idx],
-                                selected = selectedTab == idx,
-                                onClick = { selectedTab = idx }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Activity Tab Content
-        when (selectedTab) {
-            0 -> {
-                if (userPosts.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No community posts published yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = AwaazMutedBrown,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                } else {
-                    items(userPosts, key = { it.id }) { post ->
-                        ProfileActivityRow(
-                            badge = post.category,
-                            title = post.title,
-                            subtitle = "${post.likesCount} likes • ${formatRelativeTime(post.createdAt)}",
-                            onClick = { onNavigate(AwaazDestination.COMMUNITY) }
-                        )
-                    }
-                }
-            }
-            1 -> {
-                if (userLostFound.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No lost or found listings reported yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = AwaazMutedBrown,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                } else {
-                    items(userLostFound, key = { it.id }) { item ->
-                        ProfileActivityRow(
-                            badge = "${item.type} • ${if (item.isResolved) "Resolved" else "Active"}",
-                            title = item.title,
-                            subtitle = "${item.location} • ${item.dateString}",
-                            onClick = { onNavigate(AwaazDestination.LOST_FOUND) }
-                        )
-                    }
-                }
-            }
-            2 -> {
-                if (userHelpRequests.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No help requests submitted yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = AwaazMutedBrown,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                } else {
-                    items(userHelpRequests, key = { it.id }) { req ->
-                        ProfileActivityRow(
-                            badge = "${req.category} • ${req.status}",
-                            title = req.title,
-                            subtitle = "${req.offersCount} peer assistance offers",
-                            onClick = { onNavigate(AwaazDestination.HELP) }
-                        )
-                    }
-                }
-            }
-            3 -> {
-                if (userResources.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No study materials uploaded yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = AwaazMutedBrown,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                } else {
-                    items(userResources, key = { it.id }) { res ->
-                        ProfileActivityRow(
-                            badge = "${res.category} • ${res.semester}",
-                            title = res.title,
-                            subtitle = "${res.subject} • ${res.fileName}",
-                            onClick = { onNavigate(AwaazDestination.STUDY_MATERIALS) }
-                        )
-                    }
                 }
             }
         }
@@ -467,13 +339,10 @@ fun MoreHubScreen(
 private fun ProfileOptionRowCard(
     icon: ImageVector,
     label: String,
-    value: String,
-    onClick: () -> Unit
+    value: String
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .awaazBounceClick(onClick = onClick),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = AwaazIvorySurface,
         border = BorderStroke(1.dp, AwaazSubtleBorder)
@@ -511,12 +380,6 @@ private fun ProfileOptionRowCard(
                     color = AwaazDeepChocolate
                 )
             }
-            Icon(
-                imageVector = Icons.Outlined.Edit,
-                contentDescription = "Edit $label",
-                tint = AwaazTerracotta,
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }

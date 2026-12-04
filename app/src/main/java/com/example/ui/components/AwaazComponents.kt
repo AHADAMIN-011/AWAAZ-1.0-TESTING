@@ -438,94 +438,213 @@ fun AwaazPillSearchBar(
 }
 
 @Composable
+fun GetHelpCardBackgroundArtwork(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // Warm ivory to soft peach-sand gradient background
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFFFFFBF7),
+                    Color(0xFFFDF2E8),
+                    Color(0xFFF7E2D0)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+        )
+
+        // Warm peach radial glow behind center illustration
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x55F3C6AA), Color.Transparent),
+                center = Offset(w * 0.52f, h * 0.42f),
+                radius = w * 0.62f
+            ),
+            center = Offset(w * 0.52f, h * 0.42f),
+            radius = w * 0.62f
+        )
+
+        // Top-right decorative concentric arc rings
+        drawCircle(
+            color = Color(0x22E8B08E),
+            radius = w * 0.36f,
+            center = Offset(w * 0.92f, h * 0.12f)
+        )
+        drawCircle(
+            color = Color(0x38E8B08E),
+            radius = w * 0.24f,
+            center = Offset(w * 0.92f, h * 0.12f),
+            style = Stroke(width = 1.4.dp.toPx())
+        )
+
+        // Flowing organic ribbon wave across bottom half
+        val bottomWave = Path().apply {
+            moveTo(0f, h * 0.68f)
+            cubicTo(
+                w * 0.30f, h * 0.56f,
+                w * 0.68f, h * 0.84f,
+                w, h * 0.64f
+            )
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(
+            path = bottomWave,
+            color = Color(0x28E8B08E)
+        )
+
+        // Delicate terracotta contour curve
+        val accentStroke = Path().apply {
+            moveTo(0f, h * 0.56f)
+            cubicTo(
+                w * 0.28f, h * 0.42f,
+                w * 0.72f, h * 0.72f,
+                w, h * 0.52f
+            )
+        }
+        drawPath(
+            path = accentStroke,
+            color = Color(0x2CAC4B28),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Subtle botanical leaf accents in top-left and bottom-right corners
+        val leafBottom = Path().apply {
+            moveTo(w * 0.74f, h * 0.98f)
+            quadraticTo(w * 0.82f, h * 0.82f, w * 0.98f, h * 0.86f)
+            quadraticTo(w * 0.90f, h * 0.99f, w * 0.74f, h * 0.98f)
+            close()
+        }
+        drawPath(path = leafBottom, color = Color(0x24AC4B28))
+    }
+}
+
+@Composable
 fun GetHelpHeroIllustration(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
 
+        // Organic warm peach backdrop blob
         val wavePath = Path().apply {
-            moveTo(w * 0.10f, h * 0.65f)
+            moveTo(w * 0.08f, h * 0.62f)
             cubicTo(
-                w * 0.15f, h * 0.20f,
-                w * 0.55f, h * 0.10f,
-                w * 0.88f, h * 0.35f
+                w * 0.10f, h * 0.14f,
+                w * 0.56f, h * 0.04f,
+                w * 0.90f, h * 0.30f
             )
             cubicTo(
-                w * 0.95f, h * 0.65f,
-                w * 0.65f, h * 0.92f,
-                w * 0.25f, h * 0.85f
+                w * 0.98f, h * 0.66f,
+                w * 0.68f, h * 0.96f,
+                w * 0.22f, h * 0.88f
             )
             close()
         }
-        drawPath(path = wavePath, color = Color(0xFFF6E3D6))
+        drawPath(path = wavePath, color = Color(0xFFF4DEC9))
 
+        // Inner soft halo ring
+        drawCircle(
+            color = Color(0x44AC4B28),
+            radius = h * 0.36f,
+            center = Offset(w * 0.50f, h * 0.48f),
+            style = Stroke(width = 1.3.dp.toPx())
+        )
+
+        // Sweeping warm apricot ribbon wrapping around the figures
         val ribbonPath = Path().apply {
-            moveTo(w * 0.14f, h * 0.55f)
+            moveTo(w * 0.10f, h * 0.54f)
             cubicTo(
-                w * 0.28f, h * 0.22f,
-                w * 0.52f, h * 0.45f,
-                w * 0.78f, h * 0.18f
+                w * 0.24f, h * 0.16f,
+                w * 0.48f, h * 0.42f,
+                w * 0.74f, h * 0.14f
             )
             cubicTo(
-                w * 0.68f, h * 0.52f,
-                w * 0.42f, h * 0.48f,
-                w * 0.18f, h * 0.72f
+                w * 0.66f, h * 0.48f,
+                w * 0.40f, h * 0.46f,
+                w * 0.16f, h * 0.72f
             )
             close()
         }
-        drawPath(path = ribbonPath, color = Color(0xFFE5A985))
+        drawPath(path = ribbonPath, color = Color(0xFFE4A37D))
 
+        // Right-side student figure hair (flowing dark chocolate waves)
         val hairPath = Path().apply {
-            moveTo(w * 0.68f, h * 0.22f)
-            cubicTo(w * 0.76f, h * 0.14f, w * 0.88f, h * 0.18f, w * 0.90f, h * 0.26f)
-            cubicTo(w * 0.86f, h * 0.34f, w * 0.74f, h * 0.32f, w * 0.68f, h * 0.26f)
+            moveTo(w * 0.65f, h * 0.22f)
+            cubicTo(w * 0.74f, h * 0.10f, w * 0.90f, h * 0.14f, w * 0.92f, h * 0.26f)
+            cubicTo(w * 0.88f, h * 0.36f, w * 0.73f, h * 0.33f, w * 0.65f, h * 0.27f)
             close()
         }
         drawPath(path = hairPath, color = Color(0xFF3E261B))
 
+        // Right-side student figure head
         drawCircle(
             color = Color(0xFFD68D6A),
-            radius = w * 0.055f,
-            center = Offset(w * 0.68f, h * 0.27f)
+            radius = w * 0.062f,
+            center = Offset(w * 0.66f, h * 0.28f)
         )
 
+        // Right-side student torso & outstretched arm reaching down-left
         val torsoPath = Path().apply {
-            moveTo(w * 0.48f, h * 0.52f)
-            cubicTo(w * 0.55f, h * 0.36f, w * 0.72f, h * 0.34f, w * 0.82f, h * 0.44f)
-            lineTo(w * 0.76f, h * 0.62f)
-            cubicTo(w * 0.66f, h * 0.54f, w * 0.58f, h * 0.54f, w * 0.48f, h * 0.55f)
+            moveTo(w * 0.42f, h * 0.54f)
+            cubicTo(w * 0.52f, h * 0.36f, w * 0.72f, h * 0.33f, w * 0.84f, h * 0.44f)
+            lineTo(w * 0.77f, h * 0.64f)
+            cubicTo(w * 0.66f, h * 0.54f, w * 0.56f, h * 0.55f, w * 0.44f, h * 0.58f)
             close()
         }
         drawPath(path = torsoPath, color = Color(0xFFAC4B28))
 
+        // Right student's extended hand reaching toward center
+        val rightReachingHand = Path().apply {
+            moveTo(w * 0.45f, h * 0.52f)
+            lineTo(w * 0.36f, h * 0.56f)
+            lineTo(w * 0.38f, h * 0.61f)
+            lineTo(w * 0.46f, h * 0.57f)
+            close()
+        }
+        drawPath(path = rightReachingHand, color = Color(0xFFD68D6A))
+
+        // Bottom-left helping forearm & open hand reaching up-right
         val leftHandPath = Path().apply {
-            moveTo(w * 0.12f, h * 0.82f)
-            lineTo(w * 0.28f, h * 0.64f)
-            lineTo(w * 0.44f, h * 0.60f)
-            lineTo(w * 0.46f, h * 0.67f)
-            lineTo(w * 0.34f, h * 0.78f)
-            lineTo(w * 0.20f, h * 0.90f)
+            moveTo(w * 0.10f, h * 0.84f)
+            cubicTo(w * 0.18f, h * 0.70f, w * 0.26f, h * 0.62f, w * 0.38f, h * 0.58f)
+            lineTo(w * 0.43f, h * 0.63f)
+            cubicTo(w * 0.34f, h * 0.70f, w * 0.26f, h * 0.80f, w * 0.18f, h * 0.92f)
             close()
         }
         drawPath(path = leftHandPath, color = Color(0xFFC57B57))
 
+        // Deep cocoa cradling leaf ribbon along bottom-right
         val bottomLeafPath = Path().apply {
-            moveTo(w * 0.45f, h * 0.86f)
-            cubicTo(w * 0.62f, h * 0.68f, w * 0.78f, h * 0.65f, w * 0.92f, h * 0.52f)
-            cubicTo(w * 0.86f, h * 0.76f, w * 0.68f, h * 0.88f, w * 0.45f, h * 0.86f)
+            moveTo(w * 0.42f, h * 0.88f)
+            cubicTo(w * 0.60f, h * 0.70f, w * 0.78f, h * 0.66f, w * 0.94f, h * 0.48f)
+            cubicTo(w * 0.88f, h * 0.78f, w * 0.68f, h * 0.90f, w * 0.42f, h * 0.88f)
             close()
         }
-        drawPath(path = bottomLeafPath, color = Color(0xFF745646))
+        drawPath(path = bottomLeafPath, color = Color(0xFF6E4E3E))
 
+        // Left decorative terracotta leaf frond
+        val leftFrond = Path().apply {
+            moveTo(w * 0.12f, h * 0.62f)
+            quadraticTo(w * 0.06f, h * 0.42f, w * 0.20f, h * 0.28f)
+            quadraticTo(w * 0.22f, h * 0.46f, w * 0.12f, h * 0.62f)
+            close()
+        }
+        drawPath(path = leftFrond, color = Color(0xFFAC4B28))
+
+        // Floating warm pebbles / accents
         drawOval(
             color = Color(0xFFEAB393),
-            topLeft = Offset(w * 0.24f, h * 0.18f),
-            size = Size(w * 0.13f, h * 0.09f)
+            topLeft = Offset(w * 0.24f, h * 0.14f),
+            size = Size(w * 0.14f, h * 0.09f)
         )
         drawCircle(
             color = Color(0xFFAC4B28),
-            radius = w * 0.025f,
-            center = Offset(w * 0.48f, h * 0.26f)
+            radius = w * 0.028f,
+            center = Offset(w * 0.48f, h * 0.22f)
         )
     }
 }
@@ -536,88 +655,340 @@ fun CommunityStoryBannerArtwork(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
 
+        // Warm dusk-to-sunrise gradient sky
         drawRect(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF5A3B28),
-                    Color(0xFF8C583A),
-                    Color(0xFF3D2518)
+                    Color(0xFF43271B),
+                    Color(0xFF7D3F25),
+                    Color(0xFFB55A32),
+                    Color(0xFFD98A5C)
                 ),
                 start = Offset(0f, 0f),
                 end = Offset(w, h)
             )
         )
 
-        drawRoundRect(
-            color = Color(0x33F9E5DC),
-            topLeft = Offset(w * 0.08f, h * 0.08f),
-            size = Size(w * 0.22f, h * 0.45f),
-            cornerRadius = CornerRadius(12f, 12f)
-        )
-        drawRoundRect(
-            color = Color(0x28FBE9DF),
-            topLeft = Offset(w * 0.34f, h * 0.08f),
-            size = Size(w * 0.22f, h * 0.45f),
-            cornerRadius = CornerRadius(12f, 12f)
-        )
-
+        // Glowing golden-peach sunrise aura on the upper right
+        val sunCenter = Offset(w * 0.76f, h * 0.34f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0x66FFD2A6), Color.Transparent),
-                center = Offset(w * 0.65f, h * 0.22f),
-                radius = w * 0.35f
+                colors = listOf(
+                    Color(0x88FFE3C2),
+                    Color(0x38F3C6AA),
+                    Color.Transparent
+                ),
+                center = sunCenter,
+                radius = w * 0.48f
             ),
-            center = Offset(w * 0.65f, h * 0.22f),
-            radius = w * 0.35f
+            center = sunCenter,
+            radius = w * 0.48f
         )
 
-        val studentPositions = listOf(
-            Triple(w * 0.18f, h * 0.44f, Color(0xFFAC4B28)),
-            Triple(w * 0.38f, h * 0.40f, Color(0xFFD99B52)),
-            Triple(w * 0.64f, h * 0.41f, Color(0xFFEED9C4)),
-            Triple(w * 0.83f, h * 0.43f, Color(0xFF2B3A42))
+        // Concentric sunrise halo rings
+        drawCircle(
+            color = Color(0x28FFF6EB),
+            radius = w * 0.24f,
+            center = sunCenter,
+            style = Stroke(width = 1.5.dp.toPx())
         )
-        studentPositions.forEach { (cx, cy, shirtColor) ->
-            drawRoundRect(
-                color = shirtColor,
-                topLeft = Offset(cx - w * 0.09f, cy + h * 0.07f),
-                size = Size(w * 0.18f, h * 0.34f),
-                cornerRadius = CornerRadius(28f, 28f)
-            )
-            drawCircle(
-                color = Color(0xFF8D5B3E),
-                radius = w * 0.048f,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                color = Color(0xFF25160F),
-                radius = w * 0.052f,
-                center = Offset(cx, cy - h * 0.02f)
-            )
-            drawCircle(
-                color = Color(0xFF9E684A),
-                radius = w * 0.043f,
-                center = Offset(cx, cy + h * 0.008f)
+        drawCircle(
+            color = Color(0x38FFF6EB),
+            radius = w * 0.15f,
+            center = sunCenter
+        )
+        drawCircle(
+            color = Color(0xCCFFF6EB),
+            radius = w * 0.085f,
+            center = sunCenter
+        )
+
+        // Subtle ascending light arc lines
+        val rayArc = Path().apply {
+            moveTo(w * 0.06f, h * 0.42f)
+            cubicTo(
+                w * 0.32f, h * 0.14f,
+                w * 0.62f, h * 0.12f,
+                w * 0.94f, h * 0.32f
             )
         }
-
-        drawRoundRect(
-            color = Color(0xFF6B442A),
-            topLeft = Offset(w * 0.12f, h * 0.68f),
-            size = Size(w * 0.76f, h * 0.08f),
-            cornerRadius = CornerRadius(8f, 8f)
+        drawPath(
+            path = rayArc,
+            color = Color(0x30FFF6EB),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
         )
 
+        // Distant soft terracotta mountain wave
+        val backHill = Path().apply {
+            moveTo(0f, h * 0.64f)
+            cubicTo(
+                w * 0.26f, h * 0.42f,
+                w * 0.56f, h * 0.68f,
+                w, h * 0.46f
+            )
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(
+            path = backHill,
+            color = Color(0x664A2A1B)
+        )
+
+        // Midground rolling warm cocoa ridge
+        val midHill = Path().apply {
+            moveTo(0f, h * 0.70f)
+            cubicTo(
+                w * 0.34f, h * 0.84f,
+                w * 0.66f, h * 0.50f,
+                w, h * 0.64f
+            )
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(
+            path = midHill,
+            color = Color(0x99351E13)
+        )
+
+        // Subtle decorative quotation mark circles in top-left
+        drawCircle(
+            color = Color(0x26F3C6AA),
+            radius = 7.dp.toPx(),
+            center = Offset(w * 0.08f, h * 0.20f)
+        )
+        drawCircle(
+            color = Color(0x26F3C6AA),
+            radius = 7.dp.toPx(),
+            center = Offset(w * 0.135f, h * 0.20f)
+        )
+
+        // Warm starlight sparks
+        drawCircle(
+            color = Color(0x88FFF6EB),
+            radius = 2.4.dp.toPx(),
+            center = Offset(w * 0.38f, h * 0.24f)
+        )
+        drawCircle(
+            color = Color(0x66F3C6AA),
+            radius = 3.2.dp.toPx(),
+            center = Offset(w * 0.52f, h * 0.18f)
+        )
+
+        // Smooth bottom vignette for crisp white quote readability
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
                     Color.Transparent,
-                    Color(0x991E110A),
-                    Color(0xE61A0E08)
+                    Color(0x8824130B),
+                    Color(0xDD1A0E08)
                 ),
-                startY = h * 0.25f,
+                startY = h * 0.22f,
                 endY = h
             )
+        )
+    }
+}
+
+@Composable
+fun ReportProblemCardBackgroundArtwork(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // Base warm peach gradient depth
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFFF3C6AA),
+                    Color(0xFFE8B08E),
+                    Color(0xFFDF9E78)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+        )
+
+        // Soft ivory radial glow in top-left
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x55FFF8F2), Color.Transparent),
+                center = Offset(w * 0.18f, h * 0.22f),
+                radius = w * 0.55f
+            ),
+            center = Offset(w * 0.18f, h * 0.22f),
+            radius = w * 0.55f
+        )
+
+        // Concentric warm terracotta pulse rings behind the top-right icon
+        drawCircle(
+            color = Color(0x24AC4B28),
+            radius = w * 0.34f,
+            center = Offset(w * 0.82f, h * 0.28f)
+        )
+        drawCircle(
+            color = Color(0x33FBF8F3),
+            radius = w * 0.23f,
+            center = Offset(w * 0.82f, h * 0.28f),
+            style = Stroke(width = 1.6.dp.toPx())
+        )
+
+        // Flowing organic ribbon wave across the middle-right to bottom
+        val ribbonPath = Path().apply {
+            moveTo(0f, h * 0.36f)
+            cubicTo(
+                w * 0.32f, h * 0.18f,
+                w * 0.58f, h * 0.72f,
+                w, h * 0.48f
+            )
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(
+            path = ribbonPath,
+            color = Color(0x22AC4B28)
+        )
+
+        // Secondary delicate cream wave stroke
+        val accentCurve = Path().apply {
+            moveTo(w * 0.05f, h * 0.24f)
+            cubicTo(
+                w * 0.36f, h * 0.06f,
+                w * 0.62f, h * 0.54f,
+                w * 0.96f, h * 0.66f
+            )
+        }
+        drawPath(
+            path = accentCurve,
+            color = Color(0x55FBF8F3),
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Subtle decorative botanical leaf shapes in bottom-right
+        val leafPath = Path().apply {
+            moveTo(w * 0.66f, h * 0.94f)
+            quadraticTo(w * 0.74f, h * 0.68f, w * 0.94f, h * 0.74f)
+            quadraticTo(w * 0.84f, h * 0.96f, w * 0.66f, h * 0.94f)
+            close()
+        }
+        drawPath(
+            path = leafPath,
+            color = Color(0x2EAC4B28)
+        )
+
+        // Accent dots
+        drawCircle(
+            color = Color(0x44AC4B28),
+            radius = 3.5.dp.toPx(),
+            center = Offset(w * 0.52f, h * 0.24f)
+        )
+        drawCircle(
+            color = Color(0x66FBF8F3),
+            radius = 2.5.dp.toPx(),
+            center = Offset(w * 0.62f, h * 0.42f)
+        )
+    }
+}
+
+@Composable
+fun HelpSomeoneCardBackgroundArtwork(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // Rich warm cocoa gradient base
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF7B503D),
+                    Color(0xFF664030),
+                    Color(0xFF523224)
+                ),
+                start = Offset(0f, 0f),
+                end = Offset(w, h)
+            )
+        )
+
+        // Warm golden-peach ambient glow behind top-right heart/hand icon
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x48F3C6AA), Color.Transparent),
+                center = Offset(w * 0.82f, h * 0.28f),
+                radius = w * 0.48f
+            ),
+            center = Offset(w * 0.82f, h * 0.28f),
+            radius = w * 0.48f
+        )
+
+        // Halo rings around top-right icon area
+        drawCircle(
+            color = Color(0x22F3C6AA),
+            radius = w * 0.33f,
+            center = Offset(w * 0.82f, h * 0.28f)
+        )
+        drawCircle(
+            color = Color(0x30FBF8F3),
+            radius = w * 0.22f,
+            center = Offset(w * 0.82f, h * 0.28f),
+            style = Stroke(width = 1.4.dp.toPx())
+        )
+
+        // Organic sweeping terracotta-gold wave across lower half
+        val wavePath = Path().apply {
+            moveTo(0f, h * 0.52f)
+            cubicTo(
+                w * 0.28f, h * 0.26f,
+                w * 0.64f, h * 0.82f,
+                w, h * 0.54f
+            )
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(
+            path = wavePath,
+            color = Color(0x26E8B08E)
+        )
+
+        // Delicate peach contour line
+        val contourPath = Path().apply {
+            moveTo(w * 0.04f, h * 0.34f)
+            cubicTo(
+                w * 0.34f, h * 0.14f,
+                w * 0.58f, h * 0.62f,
+                w * 0.95f, h * 0.72f
+            )
+        }
+        drawPath(
+            path = contourPath,
+            color = Color(0x40F3C6AA),
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Abstract leaf petal in bottom-right corner
+        val petalPath = Path().apply {
+            moveTo(w * 0.64f, h * 0.95f)
+            quadraticTo(w * 0.75f, h * 0.66f, w * 0.95f, h * 0.76f)
+            quadraticTo(w * 0.83f, h * 0.97f, w * 0.64f, h * 0.95f)
+            close()
+        }
+        drawPath(
+            path = petalPath,
+            color = Color(0x28F3C6AA)
+        )
+
+        // Warm starlight dots
+        drawCircle(
+            color = Color(0x55F3C6AA),
+            radius = 3.dp.toPx(),
+            center = Offset(w * 0.46f, h * 0.26f)
+        )
+        drawCircle(
+            color = Color(0x44FBF8F3),
+            radius = 2.2.dp.toPx(),
+            center = Offset(w * 0.58f, h * 0.46f)
         )
     }
 }
@@ -627,7 +998,7 @@ fun ReportProblemBubbleIcon(
     tint: Color = AwaazDeepChocolate,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.size(36.dp)) {
+    Canvas(modifier = modifier.size(34.dp)) {
         val strokeWidth = 2.2.dp.toPx()
         val w = size.width
         val h = size.height

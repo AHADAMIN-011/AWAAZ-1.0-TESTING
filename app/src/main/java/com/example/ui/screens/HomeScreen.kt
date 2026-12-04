@@ -64,8 +64,11 @@ import com.example.ui.components.AwaazStaggeredReveal
 import com.example.ui.components.AwaazStatusBadge
 import com.example.ui.components.AwaazTopBrandBar
 import com.example.ui.components.CommunityStoryBannerArtwork
+import com.example.ui.components.GetHelpCardBackgroundArtwork
 import com.example.ui.components.GetHelpHeroIllustration
+import com.example.ui.components.HelpSomeoneCardBackgroundArtwork
 import com.example.ui.components.ReportProblemBubbleIcon
+import com.example.ui.components.ReportProblemCardBackgroundArtwork
 import com.example.ui.components.awaazBounceClick
 import com.example.ui.theme.AwaazBorderBrown
 import com.example.ui.theme.AwaazCreamBg
@@ -109,8 +112,10 @@ fun HomeScreen(
         .joinToString("") { it.first().uppercase() }
         .ifEmpty { "ST" }
 
-    val featuredStoryPost = posts.firstOrNull()
     val featuredCampaign = campaigns.firstOrNull()
+    val motivationalQuote = rememberSaveable {
+        AWAAZ_MOTIVATIONAL_QUOTES.random()
+    }
 
     LazyColumn(
         modifier = modifier
@@ -233,7 +238,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Left Tall White Card: "Get Help"
+                            // Left Tall Card: "Get Help" with Layered Background Artwork
                             Surface(
                                 modifier = Modifier
                                     .weight(1.12f)
@@ -242,56 +247,61 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(22.dp),
                                 color = AwaazIvorySurface,
                                 shadowElevation = 2.dp,
-                                border = BorderStroke(0.8.dp, AwaazSubtleBorder)
+                                border = BorderStroke(0.9.dp, AwaazSubtleBorder)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(
-                                        text = "Get Help",
-                                        fontFamily = OutfitFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 20.sp,
-                                        color = AwaazDeepChocolate,
-                                        modifier = Modifier.align(Alignment.Start)
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    GetHelpCardBackgroundArtwork(
+                                        modifier = Modifier.matchParentSize()
                                     )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    GetHelpHeroIllustration(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(112.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Button(
-                                        onClick = onGetHelpNowClick,
-                                        shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = AwaazTerracotta,
-                                            contentColor = AwaazIvorySurface
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("get_help_now_button")
+                                            .padding(horizontal = 14.dp, vertical = 16.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
-                                            text = "Get Help Now",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = AwaazIvorySurface,
-                                            fontWeight = FontWeight.SemiBold
+                                            text = "Get Help",
+                                            fontFamily = OutfitFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 20.sp,
+                                            color = AwaazDeepChocolate,
+                                            modifier = Modifier.align(Alignment.Start)
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        GetHelpHeroIllustration(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(112.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Button(
+                                            onClick = onGetHelpNowClick,
+                                            shape = RoundedCornerShape(50),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = AwaazTerracotta,
+                                                contentColor = AwaazIvorySurface
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("get_help_now_button")
+                                        ) {
+                                            Text(
+                                                text = "Get Help Now",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = AwaazIvorySurface,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = "Confidential support for well-being, academics, and life.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = AwaazDeepChocolate,
+                                            textAlign = TextAlign.Center,
+                                            lineHeight = 15.sp
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "Confidential support for well-being, academics, and life.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = AwaazDeepChocolate,
-                                        textAlign = TextAlign.Center,
-                                        lineHeight = 15.sp
-                                    )
                                 }
                             }
 
@@ -305,66 +315,78 @@ fun HomeScreen(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(110.dp)
+                                        .height(112.dp)
                                         .clip(AwaazLeafCardShape)
                                         .awaazBounceClick(onClick = onReportProblemClick)
                                         .testTag("hero_report_problem_card"),
                                     shape = AwaazLeafCardShape,
-                                    color = AwaazSoftPeach
+                                    color = AwaazSoftPeach,
+                                    shadowElevation = 2.dp
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(16.dp)
-                                    ) {
-                                        ReportProblemBubbleIcon(
-                                            tint = AwaazDeepChocolate,
-                                            modifier = Modifier.align(Alignment.TopEnd)
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        ReportProblemCardBackgroundArtwork(
+                                            modifier = Modifier.fillMaxSize()
                                         )
-                                        Text(
-                                            text = "Report a\nProblem",
-                                            fontFamily = OutfitFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 17.sp,
-                                            lineHeight = 21.sp,
-                                            color = AwaazDeepChocolate,
-                                            modifier = Modifier.align(Alignment.BottomStart)
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(16.dp)
+                                        ) {
+                                            ReportProblemBubbleIcon(
+                                                tint = AwaazDeepChocolate,
+                                                modifier = Modifier.align(Alignment.TopEnd)
+                                            )
+                                            Text(
+                                                text = "Report a\nProblem",
+                                                fontFamily = OutfitFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 17.sp,
+                                                lineHeight = 21.sp,
+                                                color = AwaazDeepChocolate,
+                                                modifier = Modifier.align(Alignment.BottomStart)
+                                            )
+                                        }
                                     }
                                 }
 
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(110.dp)
+                                        .height(112.dp)
                                         .clip(AwaazLeafCardShape)
                                         .awaazBounceClick { onNavigate(AwaazDestination.HELP) }
                                         .testTag("hero_help_someone_card"),
                                     shape = AwaazLeafCardShape,
-                                    color = AwaazWarmCocoa
+                                    color = AwaazWarmCocoa,
+                                    shadowElevation = 2.dp
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(16.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.VolunteerActivism,
-                                            contentDescription = "Help Someone",
-                                            tint = AwaazIvorySurface,
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        HelpSomeoneCardBackgroundArtwork(
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        Box(
                                             modifier = Modifier
-                                                .size(32.dp)
-                                                .align(Alignment.TopEnd)
-                                        )
-                                        Text(
-                                            text = "Help\nSomeone",
-                                            fontFamily = OutfitFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 17.sp,
-                                            lineHeight = 21.sp,
-                                            color = AwaazIvorySurface,
-                                            modifier = Modifier.align(Alignment.BottomStart)
-                                        )
+                                                .fillMaxSize()
+                                                .padding(16.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.VolunteerActivism,
+                                                contentDescription = "Help Someone",
+                                                tint = AwaazIvorySurface,
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .align(Alignment.TopEnd)
+                                            )
+                                            Text(
+                                                text = "Help\nSomeone",
+                                                fontFamily = OutfitFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 17.sp,
+                                                lineHeight = 21.sp,
+                                                color = AwaazIvorySurface,
+                                                modifier = Modifier.align(Alignment.BottomStart)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -373,23 +395,17 @@ fun HomeScreen(
                 }
             }
 
-            // 4. Double-Framed Featured Community Banner (matching Reference Image)
+            // 4. Double-Framed Motivational Banner with Random Quote on App Open & View Request
             item {
                 AwaazStaggeredReveal(index = 3) {
                     Column {
                         Spacer(modifier = Modifier.height(18.dp))
-                        val bannerTitle = featuredStoryPost?.title
-                            ?: "From Isolation to Connection:\nHow We Built Our Support Network"
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 20.dp)
                                 .awaazBounceClick {
-                                    if (featuredStoryPost != null) {
-                                        onOpenPostFromHome(featuredStoryPost.id)
-                                    } else {
-                                        onNavigate(AwaazDestination.COMMUNITY)
-                                    }
+                                    onNavigate(AwaazDestination.HELP)
                                 }
                                 .testTag("featured_community_story_card"),
                             shape = RoundedCornerShape(22.dp),
@@ -406,44 +422,69 @@ fun HomeScreen(
                             ) {
                                 CommunityStoryBannerArtwork(modifier = Modifier.fillMaxSize())
 
-                                Column(
+                                // Top-left Quote of the Day tag
+                                Surface(
                                     modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(16.dp)
+                                        .align(Alignment.TopStart)
+                                        .padding(14.dp),
+                                    shape = RoundedCornerShape(50),
+                                    color = Color(0x38FFF6EB),
+                                    border = BorderStroke(0.8.dp, Color(0x55FFF6EB))
                                 ) {
                                     Text(
-                                        text = bannerTitle,
-                                        fontFamily = OutfitFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 19.sp,
-                                        lineHeight = 24.sp,
-                                        color = Color.White,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = "QUOTE OF THE DAY",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.9.sp
+                                        ),
+                                        color = Color(0xFFFFF6EB),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = AwaazTerracotta
+                                }
+
+                                // Centered Motivational Quote
+                                Text(
+                                    text = "“$motivationalQuote”",
+                                    fontFamily = OutfitFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    lineHeight = 23.sp,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 22.dp)
+                                )
+
+                                // Bottom-left View request button
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(14.dp),
+                                    shape = RoundedCornerShape(50),
+                                    color = AwaazTerracotta
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = "View request",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = Color.White,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
+                                        Text(
+                                            text = "View request",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                     }
                                 }
                             }
@@ -746,3 +787,19 @@ private fun CompactSearchResultRow(
         }
     }
 }
+
+private val AWAAZ_MOTIVATIONAL_QUOTES = listOf(
+    "No one has ever become poor by giving a helping hand to another.",
+    "Small acts of kindness on campus can change someone's entire semester.",
+    "Alone we can do so little; together our community can achieve so much.",
+    "Your voice matters—every shared note and kind gesture lifts us all.",
+    "Rise by lifting others: strength grows when a community stands together.",
+    "Even the smallest step forward today builds tomorrow's breakthrough.",
+    "In a world where you can be anything, be the reason a fellow student keeps going.",
+    "Success shines brighter when shared with the community that helped you grow.",
+    "Courage doesn't always roar—sometimes it is asking for help when you need it.",
+    "Every challenge you overcome becomes a light for someone walking behind you.",
+    "Empathy is the strongest bridge between two minds on campus.",
+    "We rise highest when we reach back to help someone else climb."
+)
+
