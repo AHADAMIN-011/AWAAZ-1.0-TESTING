@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Awaaz</string>
+    <string name="brand_title">AWAAZ</string>
+    <string name="hero_headline">Your voice.\nYour community.</string>
+    <string name="hero_subheadline">Support starts with one small step.</string>
+    <string name="search_placeholder_home">Search for resources, events...</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_community">Community</string>
+    <string name="nav_lost_found">Lost &amp; Found</string>
+    <string name="nav_help">Help</string>
+    <string name="nav_more">More</string>
+    <string name="demo_offline_banner">Offline Demo Mode — Simulated verification &amp; local persistence</string>
+</resources>
