@@ -47,8 +47,8 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.outlined.PeopleOutline
-import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.AwaazBorderBrown
 import com.example.ui.theme.AwaazBrandBrown
 import com.example.ui.theme.AwaazCreamBg
@@ -215,7 +217,7 @@ fun AwaazTopBrandBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Brand emblem + AWAAZ wordmark + Campus pill
+        // Brand emblem + AWAAZ wordmark
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -228,52 +230,24 @@ fun AwaazTopBrandBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Outlined.RecordVoiceOver,
+                        painter = painterResource(id = R.drawable.ic_awaaz_hands),
                         contentDescription = null,
                         tint = AwaazIvorySurface,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
 
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "AWAAZ",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 21.sp,
-                            letterSpacing = 1.6.sp
-                        ),
-                        color = AwaazDeepChocolate,
-                        modifier = Modifier.testTag("awaaz_brand_title")
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = AwaazPeachSurface,
-                        border = BorderStroke(0.8.dp, AwaazSoftPeach)
-                    ) {
-                        Text(
-                            text = "CAMPUS",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            ),
-                            color = AwaazTerracotta,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = "Student Community Hub",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AwaazMutedBrown
-                )
-            }
+            Text(
+                text = "AWAAZ",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 21.sp,
+                    letterSpacing = 1.6.sp
+                ),
+                color = AwaazDeepChocolate,
+                modifier = Modifier.testTag("awaaz_brand_title")
+            )
         }
 
         // Right Action Buttons: Elevated Notification Bell & Avatar Pill
@@ -336,60 +310,18 @@ fun AwaazTopBrandBar(
 }
 
 /**
- * Editorial Hero Slogan Section with warm ambient glow, animated live community tag,
- * high-contrast two-tone headline, terracotta underline accent, and balanced spacing.
+ * Editorial Hero Slogan Section with high-contrast two-tone headline,
+ * terracotta underline accent, and balanced spacing.
  */
 @Composable
 fun AwaazHeroSloganSection(
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "slogan_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_dot_alpha"
-    )
-
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 4.dp)
     ) {
-        // Warm Editorial Eyebrow Badge
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = AwaazPeachSurface,
-            border = BorderStroke(1.dp, AwaazSoftPeach.copy(alpha = 0.7f))
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(AwaazTerracotta.copy(alpha = pulseAlpha))
-                )
-                Text(
-                    text = "UNIVERSITY MUTUAL SUPPORT NETWORK",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.9.sp
-                    ),
-                    color = AwaazTerracottaDark
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
         // Two-Tone High-Contrast Slogan Headline
         Text(
             text = buildAnnotatedString {
@@ -418,7 +350,7 @@ fun AwaazHeroSloganSection(
         )
 
         // Subtle warm terracotta organic brush accent line
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Canvas(
             modifier = Modifier
                 .width(96.dp)
@@ -437,30 +369,6 @@ fun AwaazHeroSloganSection(
                 path = path,
                 color = AwaazSoftPeach,
                 style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Clean Editorial Sub-slogan with left vertical accent bar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(18.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(AwaazTerracotta)
-            )
-            Text(
-                text = "Support starts with one small step.",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.5.sp
-                ),
-                color = AwaazMutedBrown
             )
         }
     }

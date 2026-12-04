@@ -27,16 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,24 +54,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.CURRENT_USER_ID
 import com.example.data.CommunityPostEntity
-import com.example.data.FundraisingCampaignEntity
 import com.example.data.HelpRequestEntity
 import com.example.data.LostFoundItemEntity
 import com.example.data.StudentProfileEntity
 import com.example.data.StudyResourceEntity
 import com.example.ui.components.AwaazCategoryChip
-import com.example.ui.components.AwaazLeafCardShape
-import com.example.ui.components.AwaazSimulatedDemoNotice
-import com.example.ui.components.AwaazStatusBadge
+import com.example.ui.components.AwaazStaggeredReveal
 import com.example.ui.components.StudentAvatarBadge
+import com.example.ui.components.awaazBounceClick
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDangerRed
@@ -86,24 +80,58 @@ import com.example.ui.theme.AwaazPeachSurface
 import com.example.ui.theme.AwaazSoftPeach
 import com.example.ui.theme.AwaazSubtleBorder
 import com.example.ui.theme.AwaazTerracotta
-import com.example.ui.theme.AwaazWarmCocoa
-import com.example.ui.theme.AwaazWarmSand
 import com.example.viewmodel.AwaazDestination
 
 @Composable
 fun MoreHubScreen(
     currentUser: StudentProfileEntity?,
-    campaignsCount: Int,
-    resourcesCount: Int,
+    userPosts: List<CommunityPostEntity>,
+    userLostFound: List<LostFoundItemEntity>,
+    userHelpRequests: List<HelpRequestEntity>,
+    userResources: List<StudyResourceEntity>,
+    onUpdateProfile: (String, String, String, String, String, String, String?) -> Unit,
     onNavigate: (AwaazDestination) -> Unit,
-    onOpenMyProfile: () -> Unit,
-    onResetDemoData: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
 
-    var showResetConfirmation by rememberSaveable { mutableStateOf(false) }
+    val profile = currentUser ?: StudentProfileEntity(
+        id = CURRENT_USER_ID,
+        name = "Student",
+        department = "Computer Science",
+        semester = "Semester 6",
+        bio = "University student member on AWAAZ.",
+        avatarColorHex = 0xFFAC4B28,
+        email = "student@university.edu",
+        rollNumber = "CS-2023-084"
+    )
+
+    var showEditDialog by rememberSaveable { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onUpdateProfile(
+                profile.name,
+                profile.department,
+                profile.semester,
+                profile.bio,
+                profile.email,
+                profile.rollNumber,
+                uri.toString()
+            )
+        }
+    }
+
+    val tabs = listOf(
+        "My Posts (${userPosts.size})",
+        "Lost & Found (${userLostFound.size})",
+        "Help (${userHelpRequests.size})",
+        "Resources (${userResources.size})"
+    )
 
     LazyColumn(
         modifier = modifier
@@ -113,239 +141,383 @@ fun MoreHubScreen(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Screen Header with Edit Profile Button
         item {
-            com.example.ui.components.AwaazStaggeredReveal(index = 0) {
-                Text(
-                    text = "More",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = AwaazDeepChocolate
-                )
-            }
-        }
-
-        // Student Profile Summary Card
-        item {
-            com.example.ui.components.AwaazStaggeredReveal(index = 1) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenMyProfile)
-                        .testTag("more_open_profile_card"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = AwaazIvorySurface,
-                    border = BorderStroke(1.dp, AwaazSubtleBorder)
+            AwaazStaggeredReveal(index = 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        if (!currentUser?.avatarUri.isNullOrBlank()) {
-                            AsyncImage(
-                                model = currentUser?.avatarUri,
-                                contentDescription = "Profile photo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(CircleShape)
-                            )
-                        } else {
-                            StudentAvatarBadge(
-                                name = currentUser?.name ?: "Student",
-                                colorHex = currentUser?.avatarColorHex ?: 0xFFAC4B28,
-                                size = 50.dp
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = currentUser?.name ?: "Student",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = AwaazDeepChocolate
-                            )
-                            Text(
-                                text = "${currentUser?.department ?: "Computer Science"} • ${currentUser?.semester ?: "Semester 6"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AwaazMutedBrown
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open Profile",
-                            tint = AwaazTerracotta
-                        )
-                    }
-                }
-            }
-        }
-
-        // Primary Feature 4: Fundraising & Community Support
-        item {
-            com.example.ui.components.AwaazStaggeredReveal(index = 2) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(AwaazLeafCardShape)
-                        .clickable { onNavigate(AwaazDestination.FUNDRAISING) }
-                        .testTag("more_fundraising_button"),
-                    shape = AwaazLeafCardShape,
-                    color = AwaazSoftPeach
-                ) {
-                    Row(
-                        modifier = Modifier.padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = CircleShape,
-                            color = AwaazIvorySurface
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.VolunteerActivism,
-                                    contentDescription = null,
-                                    tint = AwaazTerracotta,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Fundraising & Support",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = AwaazDeepChocolate
-                            )
-                            Text(
-                                text = "$campaignsCount active campaigns",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AwaazDeepChocolate
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = AwaazDeepChocolate
-                        )
-                    }
-                }
-            }
-        }
-
-        // Primary Feature 5: Notes & Study Material Exchange
-        item {
-            com.example.ui.components.AwaazStaggeredReveal(index = 3) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(AwaazLeafCardShape)
-                        .clickable { onNavigate(AwaazDestination.STUDY_MATERIALS) }
-                        .testTag("more_study_materials_button"),
-                    shape = AwaazLeafCardShape,
-                    color = AwaazWarmCocoa
-                ) {
-                    Row(
-                        modifier = Modifier.padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(46.dp),
-                            shape = CircleShape,
-                            color = AwaazIvorySurface.copy(alpha = 0.16f)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Outlined.MenuBook,
-                                    contentDescription = null,
-                                    tint = AwaazIvorySurface,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Notes & Study Materials",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = AwaazIvorySurface
-                            )
-                            Text(
-                                text = "$resourcesCount shared resources",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AwaazIvorySurface.copy(alpha = 0.85f)
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = AwaazIvorySurface
-                        )
-                    }
-                }
-            }
-        }
-
-        // Reset Demo Data Option
-        item {
-            com.example.ui.components.AwaazStaggeredReveal(index = 4) {
-                OutlinedButton(
-                    onClick = { showResetConfirmation = true },
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, AwaazDangerRed),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AwaazDangerRed),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("reset_demo_data_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.RestartAlt,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    Text(
+                        text = "Student Profile",
+                        style = MaterialTheme.typography.displayMedium,
+                        color = AwaazDeepChocolate
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Reset Local Data")
+                    OutlinedButton(
+                        onClick = { showEditDialog = true },
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.2.dp, AwaazTerracotta),
+                        modifier = Modifier.testTag("edit_profile_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            tint = AwaazTerracotta,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Edit Profile", color = AwaazTerracotta)
+                    }
+                }
+            }
+        }
+
+        // Main Student Profile Hero Card
+        item {
+            AwaazStaggeredReveal(index = 1) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("more_open_profile_card"),
+                    shape = RoundedCornerShape(22.dp),
+                    color = AwaazIvorySurface,
+                    border = BorderStroke(1.dp, AwaazSubtleBorder),
+                    shadowElevation = 2.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                if (!profile.avatarUri.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = profile.avatarUri,
+                                        contentDescription = "Profile photo",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(CircleShape)
+                                    )
+                                } else {
+                                    StudentAvatarBadge(
+                                        name = profile.name,
+                                        colorHex = profile.avatarColorHex,
+                                        size = 72.dp
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clickable {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(
+                                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                                )
+                                            )
+                                        },
+                                    shape = CircleShape,
+                                    color = AwaazTerracotta,
+                                    border = BorderStroke(1.5.dp, AwaazIvorySurface)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PhotoCamera,
+                                            contentDescription = "Change Profile Photo",
+                                            tint = AwaazIvorySurface,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = profile.name,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AwaazDeepChocolate
+                                )
+                                Text(
+                                    text = "${profile.department} • ${profile.semester}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = AwaazTerracotta,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Roll No: ${profile.rollNumber}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AwaazMutedBrown
+                                )
+                            }
+                        }
+
+                        if (profile.bio.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = profile.bio,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = AwaazDeepChocolate
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = AwaazSubtleBorder)
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            ProfileStatColumn("Posts", userPosts.size.toString())
+                            ProfileStatColumn("Lost/Found", userLostFound.size.toString())
+                            ProfileStatColumn("Help Req.", userHelpRequests.size.toString())
+                            ProfileStatColumn("Shared Notes", userResources.size.toString())
+                        }
+                    }
+                }
+            }
+        }
+
+        // Student Profile Options Section (Replacing the old 3 buttons)
+        item {
+            AwaazStaggeredReveal(index = 2) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Profile Details & Options",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = AwaazDeepChocolate
+                    )
+
+                    ProfileOptionRowCard(
+                        icon = Icons.Outlined.Person,
+                        label = "Full Name & Bio",
+                        value = profile.name,
+                        onClick = { showEditDialog = true }
+                    )
+
+                    ProfileOptionRowCard(
+                        icon = Icons.Outlined.School,
+                        label = "Department & Semester",
+                        value = "${profile.department} • ${profile.semester}",
+                        onClick = { showEditDialog = true }
+                    )
+
+                    ProfileOptionRowCard(
+                        icon = Icons.Outlined.Badge,
+                        label = "University Roll Number",
+                        value = profile.rollNumber,
+                        onClick = { showEditDialog = true }
+                    )
+
+                    ProfileOptionRowCard(
+                        icon = Icons.Outlined.Email,
+                        label = "University Email",
+                        value = profile.email,
+                        onClick = { showEditDialog = true }
+                    )
+
+                    ProfileOptionRowCard(
+                        icon = Icons.Outlined.PhotoCamera,
+                        label = "Profile Photo",
+                        value = if (profile.avatarUri.isNullOrBlank()) "Tap to upload a custom photo" else "Tap to change profile photo",
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        // Student Activity Tabs
+        item {
+            AwaazStaggeredReveal(index = 3) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "My Activity",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = AwaazDeepChocolate
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(tabs.indices.toList()) { idx ->
+                            AwaazCategoryChip(
+                                label = tabs[idx],
+                                selected = selectedTab == idx,
+                                onClick = { selectedTab = idx }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Activity Tab Content
+        when (selectedTab) {
+            0 -> {
+                if (userPosts.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No community posts published yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AwaazMutedBrown,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                } else {
+                    items(userPosts, key = { it.id }) { post ->
+                        ProfileActivityRow(
+                            badge = post.category,
+                            title = post.title,
+                            subtitle = "${post.likesCount} likes • ${formatRelativeTime(post.createdAt)}",
+                            onClick = { onNavigate(AwaazDestination.COMMUNITY) }
+                        )
+                    }
+                }
+            }
+            1 -> {
+                if (userLostFound.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No lost or found listings reported yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AwaazMutedBrown,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                } else {
+                    items(userLostFound, key = { it.id }) { item ->
+                        ProfileActivityRow(
+                            badge = "${item.type} • ${if (item.isResolved) "Resolved" else "Active"}",
+                            title = item.title,
+                            subtitle = "${item.location} • ${item.dateString}",
+                            onClick = { onNavigate(AwaazDestination.LOST_FOUND) }
+                        )
+                    }
+                }
+            }
+            2 -> {
+                if (userHelpRequests.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No help requests submitted yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AwaazMutedBrown,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                } else {
+                    items(userHelpRequests, key = { it.id }) { req ->
+                        ProfileActivityRow(
+                            badge = "${req.category} • ${req.status}",
+                            title = req.title,
+                            subtitle = "${req.offersCount} peer assistance offers",
+                            onClick = { onNavigate(AwaazDestination.HELP) }
+                        )
+                    }
+                }
+            }
+            3 -> {
+                if (userResources.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No study materials uploaded yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AwaazMutedBrown,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                } else {
+                    items(userResources, key = { it.id }) { res ->
+                        ProfileActivityRow(
+                            badge = "${res.category} • ${res.semester}",
+                            title = res.title,
+                            subtitle = "${res.subject} • ${res.fileName}",
+                            onClick = { onNavigate(AwaazDestination.STUDY_MATERIALS) }
+                        )
+                    }
                 }
             }
         }
     }
 
-    if (showResetConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirmation = false },
-            containerColor = AwaazCreamBg,
-            title = {
-                Text(
-                    text = "Reset All Local Demo Data?",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = AwaazDeepChocolate
-                )
-            },
-            text = {
-                Text(
-                    text = "This will clear any custom posts, comments, listings, or profile edits you created and restore the initial AWAAZ sample dataset.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AwaazMutedBrown
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showResetConfirmation = false
-                        onResetDemoData()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = AwaazDangerRed)
-                ) {
-                    Text("Reset Data", color = AwaazIvorySurface)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirmation = false }) {
-                    Text("Cancel", color = AwaazDeepChocolate)
-                }
+    if (showEditDialog) {
+        EditStudentProfileDialog(
+            profile = profile,
+            onDismiss = { showEditDialog = false },
+            onSave = { name, dept, sem, bio, email, roll, avatarUri ->
+                onUpdateProfile(name, dept, sem, bio, email, roll, avatarUri)
+                showEditDialog = false
             }
         )
+    }
+}
+
+@Composable
+private fun ProfileOptionRowCard(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .awaazBounceClick(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        color = AwaazIvorySurface,
+        border = BorderStroke(1.dp, AwaazSubtleBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = CircleShape,
+                color = AwaazPeachSurface,
+                border = BorderStroke(0.8.dp, AwaazSoftPeach)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = AwaazTerracotta,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AwaazMutedBrown
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AwaazDeepChocolate
+                )
+            }
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = "Edit $label",
+                tint = AwaazTerracotta,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
@@ -711,7 +883,7 @@ private fun EditStudentProfileDialog(
         containerColor = AwaazCreamBg,
         title = {
             Text(
-                text = "Edit Local Student Profile",
+                text = "Edit Student Profile",
                 style = MaterialTheme.typography.titleLarge,
                 color = AwaazDeepChocolate
             )

@@ -241,11 +241,16 @@ fun AwaazApp(
                     AwaazDestination.MORE -> {
                         MoreHubScreen(
                             currentUser = currentUser,
-                            campaignsCount = campaigns.size,
-                            resourcesCount = studyResources.size,
+                            userPosts = posts.filter { it.authorId == CURRENT_USER_ID },
+                            userLostFound = lostFoundItems.filter { it.reporterId == CURRENT_USER_ID },
+                            userHelpRequests = helpRequests.filter { it.requesterId == CURRENT_USER_ID },
+                            userResources = studyResources.filter { it.uploaderId == CURRENT_USER_ID },
+                            onUpdateProfile = { name, dept, sem, bio, email, roll, avatarUri ->
+                                viewModel.updateCurrentUserProfile(
+                                    name, dept, sem, bio, email, roll, avatarUri
+                                )
+                            },
                             onNavigate = { viewModel.navigateTo(it) },
-                            onOpenMyProfile = { viewModel.openStudentProfile(CURRENT_USER_ID) },
-                            onResetDemoData = { viewModel.resetAllDemoData() },
                             onBack = { viewModel.navigateBack() }
                         )
                     }
