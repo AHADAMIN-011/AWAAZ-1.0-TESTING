@@ -26,60 +26,163 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.data.CURRENT_USER_ID
-import com.example.data.StudentProfileEntity
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.UserProfile
 import com.example.ui.components.AwaazBottomNavigationBar
+import com.example.ui.screens.AwaazAuthScreen
+import com.example.ui.screens.AwaazOnboardingScreen
 import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.FundraisingScreen
 import com.example.ui.screens.HelpAssistanceScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LostFoundScreen
-import com.example.ui.screens.MoreHubScreen
-import com.example.ui.screens.StudentProfileScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.SosEmergencyScreen
 import com.example.ui.screens.StudyMaterialsScreen
+import com.example.ui.screens.performAwaazSignOut
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDeepChocolate
 import com.example.ui.theme.AwaazIvorySurface
 import com.example.ui.theme.AwaazTheme
 import com.example.viewmodel.AwaazDestination
 import com.example.viewmodel.AwaazViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.appCheck
+import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+            FirebaseApp.initializeApp(this)
+            Firebase.appCheck.installAppCheckProviderFactory(
+                DebugAppCheckProviderFactory.getInstance()
+            )
+        } catch (_: Exception) {
+        }
         enableEdgeToEdge()
         setContent {
             AwaazTheme {
-                AwaazApp()
+                AwaazRootGate()
             }
         }
     }
 }
 
 @Composable
-fun AwaazApp(
-    viewModel: AwaazViewModel = viewModel()
+fun AwaazRootGate() {
+    var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            firebaseUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose {
+            Firebase.auth.removeAuthStateListener(listener)
+        }
+    }
+
+    val activeUser = firebaseUser
+    if (activeUser == null) {
+        AwaazAuthScreen()
+    } else {
+        val uid = activeUser.uid
+        val context = LocalContext.current
+        val databaseId = remember { context.getString(R.string.firestore_database_id) }
+
+        // Gate the entire app behind key(uid) + viewModel(key = uid) so user switches get fresh listeners
+        key(uid) {
+            val viewModel: AwaazViewModel = viewModel(
+                key = uid,
+                factory = viewModelFactory {
+                    initializer {
+                        AwaazViewModel(
+                            appContext = context.applicationContext,
+                            currentUserId = uid,
+                            databaseId = databaseId,
+                            initialDisplayName = activeUser.displayName.orEmpty(),
+                            initialEmail = activeUser.email.orEmpty(),
+                            initialPhotoUrl = activeUser.photoUrl?.toString().orEmpty()
+                        )
+                    }
+                }
+            )
+            AwaazAuthenticatedApp(
+                viewModel = viewModel,
+                googleEmail = activeUser.email.orEmpty(),
+                googleDisplayName = activeUser.displayName.orEmpty()
+            )
+        }
+    }
+}
+
+@Composable
+fun AwaazAuthenticatedApp(
+    viewModel: AwaazViewModel,
+    googleEmail: String,
+    googleDisplayName: String
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Presence lifecycle observer: marks user online on ON_RESUME and offline on ON_STOP
+    DisposableEffect(lifecycleOwner, viewModel.currentUserId) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.updateOnlinePresence(true)
+                Lifecycle.Event.ON_STOP -> viewModel.updateOnlinePresence(false)
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     val currentDestination by viewModel.currentDestination.collectAsStateWithLifecycle()
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
-    val profiles by viewModel.profiles.collectAsStateWithLifecycle()
+    val privateInfo by viewModel.privateInfo.collectAsStateWithLifecycle()
+    val isInitialProfileLoaded by viewModel.isInitialProfileLoaded.collectAsStateWithLifecycle()
+    val isAdmin by viewModel.isAdmin.collectAsStateWithLifecycle()
+    val onlineUsers by viewModel.onlineUsers.collectAsStateWithLifecycle()
     val posts by viewModel.posts.collectAsStateWithLifecycle()
-    val comments by viewModel.comments.collectAsStateWithLifecycle()
+    val commentsByPost by viewModel.commentsByPost.collectAsStateWithLifecycle()
     val lostFoundItems by viewModel.lostFoundItems.collectAsStateWithLifecycle()
     val helpRequests by viewModel.helpRequests.collectAsStateWithLifecycle()
-    val helpOffers by viewModel.helpOffers.collectAsStateWithLifecycle()
+    val offersByRequest by viewModel.offersByRequest.collectAsStateWithLifecycle()
     val campaigns by viewModel.campaigns.collectAsStateWithLifecycle()
-    val contributions by viewModel.contributions.collectAsStateWithLifecycle()
     val studyResources by viewModel.studyResources.collectAsStateWithLifecycle()
-    val announcements by viewModel.announcements.collectAsStateWithLifecycle()
-
+    val stories by viewModel.stories.collectAsStateWithLifecycle()
+    val foodShops by viewModel.foodShops.collectAsStateWithLifecycle()
+    val userOrders by viewModel.userOrders.collectAsStateWithLifecycle()
+    val emergencyContacts by viewModel.emergencyContacts.collectAsStateWithLifecycle()
+    val reports by viewModel.reports.collectAsStateWithLifecycle()
+    val hiddenTargetIds by viewModel.hiddenTargetIds.collectAsStateWithLifecycle()
+    val inspectedProfile by viewModel.inspectedProfile.collectAsStateWithLifecycle()
     val inspectedProfileId by viewModel.inspectedProfileId.collectAsStateWithLifecycle()
     val autoOpenHelpDialog by viewModel.openCreateHelpDialogOnArrival.collectAsStateWithLifecycle()
     val autoOpenLostFoundDialog by viewModel.openCreateLostFoundDialogOnArrival.collectAsStateWithLifecycle()
@@ -97,6 +200,20 @@ fun AwaazApp(
             )
             viewModel.clearFeedback()
         }
+    }
+
+    val profile = currentUser
+    if (isInitialProfileLoaded && profile != null && !profile.onboardingDone) {
+        AwaazOnboardingScreen(
+            initialName = profile.name.ifBlank { googleDisplayName },
+            initialGender = profile.gender,
+            initialDepartment = profile.department,
+            initialSemester = profile.semester,
+            onCompleteOnboarding = { name, gender, dept, sem ->
+                viewModel.completeOnboarding(name, gender, dept, sem)
+            }
+        )
+        return
     }
 
     Scaffold(
@@ -157,29 +274,62 @@ fun AwaazApp(
             ) { destination ->
                 when (destination) {
                     AwaazDestination.HOME -> {
+                        val blocked = currentUser?.blockedUids.orEmpty()
                         HomeScreen(
                             currentUser = currentUser,
-                            posts = posts,
-                            helpRequests = helpRequests,
-                            campaigns = campaigns,
-                            studyResources = studyResources,
-                            lostFoundItems = lostFoundItems,
-                            announcements = announcements,
+                            onlineUsers = onlineUsers.filter { !blocked.contains(it.id) },
+                            foodShops = foodShops,
+                            userOrders = userOrders,
+                            stories = stories.filter {
+                                !blocked.contains(it.authorId) && !hiddenTargetIds.contains(it.id)
+                            },
+                            hasPlayedWelcomeSound = { viewModel.hasPlayedWelcomeSound() },
+                            markWelcomeSoundPlayed = { viewModel.markWelcomeSoundPlayed() },
+                            onSelectMood = { mood -> viewModel.recordMoodCheckIn(mood) },
+                            onPlaceFoodOrder = { shop, items, notes ->
+                                viewModel.placeFoodOrderRequest(shop, items, notes)
+                            },
+                            onShareStory = { title, storyText, role ->
+                                viewModel.shareSuccessStory(title, storyText, role)
+                            },
+                            onReportStory = { story, reason ->
+                                viewModel.reportContent(
+                                    targetType = "STORY",
+                                    targetId = story.id,
+                                    targetAuthorId = story.authorId,
+                                    targetSnippet = "${story.title}: ${story.storyText}",
+                                    reason = reason
+                                )
+                            },
                             onNavigate = { viewModel.navigateTo(it) },
-                            onGetHelpNowClick = { viewModel.triggerGetHelpNow() },
-                            onReportProblemClick = { viewModel.triggerReportLostOrProblem() },
-                            onOpenPostFromHome = { postId -> viewModel.openCommunityPostDetail(postId) },
-                            onOpenOwnProfile = { viewModel.openStudentProfile(CURRENT_USER_ID) },
-                            onMarkAnnouncementRead = { viewModel.markAnnouncementRead(it) }
+                            onTalkNowSosClick = { viewModel.navigateTo(AwaazDestination.SOS) },
+                            onOpenOwnProfile = { viewModel.openStudentProfile(viewModel.currentUserId) },
+                            onOpenStudentProfile = { uid -> viewModel.openStudentProfile(uid) },
+                            onFeedback = { viewModel.showFeedback(it) }
+                        )
+                    }
+
+                    AwaazDestination.SOS -> {
+                        SosEmergencyScreen(
+                            config = emergencyContacts,
+                            privateInfo = privateInfo,
+                            onOpenPeerHelpRequests = { viewModel.navigateTo(AwaazDestination.HELP) },
+                            onFeedback = { viewModel.showFeedback(it) },
+                            onBack = { viewModel.navigateBack() }
                         )
                     }
 
                     AwaazDestination.COMMUNITY -> {
                         CommunityScreen(
+                            currentUserId = viewModel.currentUserId,
+                            blockedUids = currentUser?.blockedUids.orEmpty(),
+                            hiddenTargetIds = hiddenTargetIds,
+                            voiceEnabled = currentUser?.voiceEnabled ?: true,
                             posts = posts,
-                            comments = comments,
+                            commentsByPost = commentsByPost,
                             highlightedPostId = selectedPostIdFromHome,
                             onConsumeHighlightedPost = { viewModel.consumeSelectedPostFromHome() },
+                            onObserveComments = { postId -> viewModel.observeCommentsForPost(postId) },
                             onCreatePost = { category, title, content, imageUri ->
                                 viewModel.createCommunityPost(category, title, content, imageUri)
                             },
@@ -188,16 +338,26 @@ fun AwaazApp(
                                 viewModel.addCommentToPost(postId, content)
                             },
                             onDeletePost = { viewModel.deletePost(it) },
-                            onReportPost = { post, reason -> viewModel.reportPost(post, reason) },
+                            onDeleteComment = { postId, commentId ->
+                                viewModel.deleteComment(postId, commentId)
+                            },
+                            onReportContent = { type, id, parentPostId, authorId, snippet, reason ->
+                                viewModel.reportContent(type, id, parentPostId, authorId, snippet, reason)
+                            },
+                            onToggleBlockUser = { targetUid, targetName ->
+                                viewModel.toggleBlockUser(targetUid, targetName)
+                            },
                             onOpenStudentProfile = { studentId ->
                                 viewModel.openStudentProfile(studentId)
                             },
+                            onFeedback = { viewModel.showFeedback(it) },
                             onBack = { viewModel.navigateBack() }
                         )
                     }
 
                     AwaazDestination.LOST_FOUND -> {
                         LostFoundScreen(
+                            currentUserId = viewModel.currentUserId,
                             items = lostFoundItems,
                             autoOpenCreateDialog = autoOpenLostFoundDialog,
                             onConsumeAutoOpenCreate = { viewModel.consumeCreateLostFoundTrigger() },
@@ -217,10 +377,13 @@ fun AwaazApp(
 
                     AwaazDestination.HELP -> {
                         HelpAssistanceScreen(
+                            currentUserId = viewModel.currentUserId,
+                            voiceEnabled = currentUser?.voiceEnabled ?: true,
                             requests = helpRequests,
-                            offers = helpOffers,
+                            offersByRequest = offersByRequest,
                             autoOpenCreateDialog = autoOpenHelpDialog,
                             onConsumeAutoOpenCreate = { viewModel.consumeCreateHelpTrigger() },
+                            onObserveOffers = { reqId -> viewModel.observeOffersForHelpRequest(reqId) },
                             onSubmitRequest = { category, title, situation, urgency ->
                                 viewModel.submitHelpRequest(category, title, situation, urgency)
                             },
@@ -234,45 +397,29 @@ fun AwaazApp(
                             onOpenStudentProfile = { studentId ->
                                 viewModel.openStudentProfile(studentId)
                             },
-                            onBack = { viewModel.navigateBack() }
-                        )
-                    }
-
-                    AwaazDestination.MORE -> {
-                        MoreHubScreen(
-                            currentUser = currentUser,
-                            userPosts = posts.filter { it.authorId == CURRENT_USER_ID },
-                            userLostFound = lostFoundItems.filter { it.reporterId == CURRENT_USER_ID },
-                            userHelpRequests = helpRequests.filter { it.requesterId == CURRENT_USER_ID },
-                            userResources = studyResources.filter { it.uploaderId == CURRENT_USER_ID },
-                            onUpdateProfile = { name, dept, sem, bio, email, roll, avatarUri ->
-                                viewModel.updateCurrentUserProfile(
-                                    name, dept, sem, bio, email, roll, avatarUri
-                                )
-                            },
-                            onNavigate = { viewModel.navigateTo(it) },
+                            onFeedback = { viewModel.showFeedback(it) },
                             onBack = { viewModel.navigateBack() }
                         )
                     }
 
                     AwaazDestination.FUNDRAISING -> {
                         FundraisingScreen(
+                            currentUserId = viewModel.currentUserId,
                             campaigns = campaigns,
-                            contributions = contributions,
-                            onCreateCampaign = { cat, title, desc, story, goal, deadline ->
-                                viewModel.createFundraisingCampaign(
-                                    cat, title, desc, story, goal, deadline
+                            onCreateCampaign = { cat, title, desc, story, contact, deadline ->
+                                viewModel.createMutualAidCampaign(
+                                    cat, title, desc, story, contact, deadline
                                 )
                             },
-                            onSimulateContribution = { campaign, amount, note ->
-                                viewModel.simulateCampaignContribution(campaign, amount, note)
-                            },
+                            onDeleteCampaign = { viewModel.deleteCampaign(it) },
+                            onFeedback = { viewModel.showFeedback(it) },
                             onBack = { viewModel.navigateBack() }
                         )
                     }
 
                     AwaazDestination.STUDY_MATERIALS -> {
                         StudyMaterialsScreen(
+                            currentUserId = viewModel.currentUserId,
                             resources = studyResources,
                             onUploadResource = { title, desc, cat, dept, sem, subj, fileName, sizeLabel, uri, preview ->
                                 viewModel.uploadStudyResource(
@@ -288,30 +435,57 @@ fun AwaazApp(
                     }
 
                     AwaazDestination.PROFILE -> {
-                        val targetProfile = profiles.firstOrNull { it.id == inspectedProfileId }
-                            ?: currentUser
-                            ?: StudentProfileEntity(
-                                id = CURRENT_USER_ID,
-                                name = "Zainab Tariq",
-                                department = "Computer Science",
-                                semester = "Semester 6",
-                                bio = "Peer mentor, open-source study note curator, and organizer at the Campus Mutual Aid Collective.",
-                                avatarColorHex = 0xFFAC4B28,
-                                email = "zainab.tariq@university.edu",
-                                rollNumber = "CS-2023-084"
+                        val isViewingSelf = inspectedProfileId == viewModel.currentUserId
+                        val activeProfile = if (isViewingSelf) {
+                            currentUser ?: UserProfile(
+                                uid = viewModel.currentUserId,
+                                name = googleDisplayName.ifBlank { "Student" }
                             )
+                        } else {
+                            inspectedProfile ?: UserProfile(
+                                uid = inspectedProfileId,
+                                name = "Student"
+                            )
+                        }
+                        val blockedUids = currentUser?.blockedUids.orEmpty()
 
-                        StudentProfileScreen(
-                            inspectedProfile = targetProfile,
-                            isCurrentUser = targetProfile.id == CURRENT_USER_ID,
-                            userPosts = posts.filter { it.authorId == targetProfile.id },
-                            userLostFound = lostFoundItems.filter { it.reporterId == targetProfile.id },
-                            userHelpRequests = helpRequests.filter { it.requesterId == targetProfile.id },
-                            userResources = studyResources.filter { it.uploaderId == targetProfile.id },
-                            onUpdateProfile = { name, dept, sem, bio, email, roll, avatarUri ->
-                                viewModel.updateCurrentUserProfile(
-                                    name, dept, sem, bio, email, roll, avatarUri
-                                )
+                        ProfileScreen(
+                            inspectedProfile = activeProfile,
+                            privateInfo = if (isViewingSelf) privateInfo else null,
+                            googleEmail = googleEmail,
+                            isCurrentUser = isViewingSelf,
+                            isBlockedByMe = blockedUids.contains(activeProfile.uid),
+                            isAdmin = isAdmin,
+                            moderationReports = reports,
+                            userPosts = posts.filter { it.authorId == activeProfile.uid },
+                            userLostFound = lostFoundItems.filter { it.reporterId == activeProfile.uid },
+                            userHelpRequests = helpRequests.filter { it.requesterId == activeProfile.uid },
+                            userResources = studyResources.filter { it.uploaderId == activeProfile.uid },
+                            onSaveFullProfile = { updatedProf, updatedPriv, rawAvatarUri ->
+                                viewModel.saveFullUserProfile(updatedProf, updatedPriv, rawAvatarUri)
+                            },
+                            onToggleBlockUser = { targetUid, targetName ->
+                                viewModel.toggleBlockUser(targetUid, targetName)
+                            },
+                            onAdminDeleteReportedItem = { report ->
+                                viewModel.adminDeleteReportedContent(report)
+                            },
+                            onAdminDismissReport = { reportId ->
+                                viewModel.adminDismissReport(reportId)
+                            },
+                            onExportUserDataJson = { viewModel.buildUserDataExportJson() },
+                            onSignOut = {
+                                viewModel.updateOnlinePresence(false)
+                                coroutineScope.launch {
+                                    performAwaazSignOut(context)
+                                }
+                            },
+                            onDeleteAccount = {
+                                viewModel.deleteMyAccount {
+                                    coroutineScope.launch {
+                                        performAwaazSignOut(context)
+                                    }
+                                }
                             },
                             onNavigateToSection = { viewModel.navigateTo(it) },
                             onBack = { viewModel.navigateBack() }

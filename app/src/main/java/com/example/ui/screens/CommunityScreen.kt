@@ -28,12 +28,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,19 +68,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.data.CURRENT_USER_ID
 import com.example.data.CommunityPostEntity
 import com.example.data.PostCommentEntity
 import com.example.ui.components.AwaazCategoryChip
 import com.example.ui.components.AwaazEmptyState
 import com.example.ui.components.AwaazPillSearchBar
-import com.example.ui.components.StudentAvatarBadge
+import com.example.ui.components.AwaazStaggeredReveal
+import com.example.ui.components.AwaazUserAvatar
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDangerRed
 import com.example.ui.theme.AwaazDeepChocolate
 import com.example.ui.theme.AwaazIvorySurface
 import com.example.ui.theme.AwaazMutedBrown
+import com.example.ui.theme.AwaazPeachSurface
+import com.example.ui.theme.AwaazSoftPeach
 import com.example.ui.theme.AwaazSubtleBorder
 import com.example.ui.theme.AwaazTerracotta
 import com.example.ui.theme.AwaazWarmSand
@@ -91,18 +97,35 @@ val COMMUNITY_CATEGORIES = listOf(
     "Questions"
 )
 
+private data class ReportTargetInfo(
+    val targetType: String, // "POST" or "COMMENT"
+    val targetId: String,
+    val parentPostId: String = "",
+    val targetAuthorId: String,
+    val targetAuthorName: String,
+    val snippet: String
+)
+
 @Composable
 fun CommunityScreen(
+    currentUserId: String,
+    blockedUids: List<String>,
+    hiddenTargetIds: Set<String>,
+    voiceEnabled: Boolean,
     posts: List<CommunityPostEntity>,
-    comments: List<PostCommentEntity>,
-    highlightedPostId: Long?,
+    commentsByPost: Map<String, List<PostCommentEntity>>,
+    highlightedPostId: String?,
     onConsumeHighlightedPost: () -> Unit,
+    onObserveComments: (String) -> Unit,
     onCreatePost: (String, String, String, String?) -> Unit,
     onToggleLike: (CommunityPostEntity) -> Unit,
-    onAddComment: (Long, String) -> Unit,
-    onDeletePost: (Long) -> Unit,
-    onReportPost: (CommunityPostEntity, String) -> Unit,
+    onAddComment: (String, String) -> Unit,
+    onDeletePost: (String) -> Unit,
+    onDeleteComment: (String, String) -> Unit,
+    onReportContent: (targetType: String, targetId: String, parentPostId: String, targetAuthorId: String, snippet: String, reason: String) -> Unit,
+    onToggleBlockUser: (targetUid: String, targetName: String) -> Unit,
     onOpenStudentProfile: (String) -> Unit,
+    onFeedback: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -110,26 +133,30 @@ fun CommunityScreen(
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
-    var expandedCommentsPostId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var expandedCommentsPostId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreatePostDialog by rememberSaveable { mutableStateOf(false) }
-    var postToDelete by rememberSaveable { mutableStateOf<Long?>(null) }
-    var postToReportId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showGuidelinesDialog by rememberSaveable { mutableStateOf(false) }
+    var postToDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var reportTarget by remember { mutableStateOf<ReportTargetInfo?>(null) }
 
     LaunchedEffect(highlightedPostId) {
-        if (highlightedPostId != null) {
+        if (!highlightedPostId.isNullOrBlank()) {
             expandedCommentsPostId = highlightedPostId
+            onObserveComments(highlightedPostId)
             onConsumeHighlightedPost()
         }
     }
 
     val filteredPosts = posts.filter { post ->
+        val notBlocked = !blockedUids.contains(post.authorId)
+        val notHidden = !hiddenTargetIds.contains(post.id)
         val matchesCategory = selectedCategory == "All" || post.category == selectedCategory
         val q = searchQuery.trim().lowercase()
         val matchesSearch = q.isEmpty() ||
             post.title.lowercase().contains(q) ||
             post.content.lowercase().contains(q) ||
             post.authorName.lowercase().contains(q)
-        matchesCategory && matchesSearch
+        notBlocked && notHidden && matchesCategory && matchesSearch
     }
 
     Scaffold(
@@ -163,22 +190,56 @@ fun CommunityScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .testTag("community_posts_list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 0) {
+                AwaazStaggeredReveal(index = 0) {
                     Column {
-                        Text(
-                            text = "Community",
-                            style = MaterialTheme.typography.displayMedium,
-                            color = AwaazDeepChocolate
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Community",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = AwaazDeepChocolate
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { showGuidelinesDialog = true }
+                                    .testTag("community_guidelines_button"),
+                                shape = RoundedCornerShape(50),
+                                color = AwaazPeachSurface,
+                                border = BorderStroke(0.9.dp, AwaazSoftPeach)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Gavel,
+                                        contentDescription = "Community Guidelines",
+                                        tint = AwaazTerracotta,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Guidelines",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AwaazTerracotta
+                                    )
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         AwaazPillSearchBar(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholder = "Search posts...",
+                            placeholder = "Search campus discussions...",
                             testTag = "community_search_input"
                         )
                     }
@@ -186,7 +247,7 @@ fun CommunityScreen(
             }
 
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 1) {
+                AwaazStaggeredReveal(index = 1) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(COMMUNITY_CATEGORIES) { category ->
                             AwaazCategoryChip(
@@ -201,7 +262,7 @@ fun CommunityScreen(
 
             if (filteredPosts.isEmpty()) {
                 item {
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    AwaazStaggeredReveal(index = 2) {
                         AwaazEmptyState(
                             icon = Icons.Outlined.Forum,
                             title = "No posts yet",
@@ -211,21 +272,55 @@ fun CommunityScreen(
                 }
             } else {
                 items(filteredPosts, key = { it.id }) { post ->
-                    val postComments = comments.filter { it.postId == post.id }
+                    val rawComments = commentsByPost[post.id].orEmpty()
+                    val visibleComments = rawComments.filter { c ->
+                        !blockedUids.contains(c.authorId) && !hiddenTargetIds.contains(c.id)
+                    }
                     val isCommentsOpen = expandedCommentsPostId == post.id
 
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    LaunchedEffect(isCommentsOpen, post.id) {
+                        if (isCommentsOpen) {
+                            onObserveComments(post.id)
+                        }
+                    }
+
+                    AwaazStaggeredReveal(index = 2) {
                         CommunityPostCard(
+                            currentUserId = currentUserId,
                             post = post,
-                            comments = postComments,
+                            comments = visibleComments,
                             isCommentsExpanded = isCommentsOpen,
                             onToggleComments = {
-                                expandedCommentsPostId = if (isCommentsOpen) null else post.id
+                                val nextOpen = !isCommentsOpen
+                                expandedCommentsPostId = if (nextOpen) post.id else null
+                                if (nextOpen) onObserveComments(post.id)
                             },
                             onToggleLike = { onToggleLike(post) },
                             onAddComment = { commentText -> onAddComment(post.id, commentText) },
-                            onDeleteClick = { postToDelete = post.id },
-                            onReportClick = { postToReportId = post.id },
+                            onDeletePostClick = { postToDelete = post.id },
+                            onDeleteCommentClick = { commentId -> onDeleteComment(post.id, commentId) },
+                            onReportPostClick = {
+                                reportTarget = ReportTargetInfo(
+                                    targetType = "POST",
+                                    targetId = post.id,
+                                    targetAuthorId = post.authorId,
+                                    targetAuthorName = post.authorName,
+                                    snippet = "${post.title}: ${post.content}"
+                                )
+                            },
+                            onReportCommentClick = { comment ->
+                                reportTarget = ReportTargetInfo(
+                                    targetType = "COMMENT",
+                                    targetId = comment.id,
+                                    parentPostId = post.id,
+                                    targetAuthorId = comment.authorId,
+                                    targetAuthorName = comment.authorName,
+                                    snippet = comment.content
+                                )
+                            },
+                            onBlockAuthorClick = {
+                                onToggleBlockUser(post.authorId, post.authorName)
+                            },
                             onAuthorClick = { onOpenStudentProfile(post.authorId) },
                             onCommentAuthorClick = { authorId -> onOpenStudentProfile(authorId) }
                         )
@@ -237,12 +332,18 @@ fun CommunityScreen(
 
     if (showCreatePostDialog) {
         CreateCommunityPostDialog(
+            voiceEnabled = voiceEnabled,
             onDismiss = { showCreatePostDialog = false },
+            onFeedback = onFeedback,
             onPublish = { category, title, content, imageUri ->
                 onCreatePost(category, title, content, imageUri)
                 showCreatePostDialog = false
             }
         )
+    }
+
+    if (showGuidelinesDialog) {
+        CommunityGuidelinesDialog(onDismiss = { showGuidelinesDialog = false })
     }
 
     if (postToDelete != null) {
@@ -259,7 +360,7 @@ fun CommunityScreen(
             },
             text = {
                 Text(
-                    text = "This post will be removed.",
+                    text = "This post will be permanently removed from the campus community.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = AwaazMutedBrown
                 )
@@ -283,35 +384,53 @@ fun CommunityScreen(
         )
     }
 
-    if (postToReportId != null) {
-        val targetPost = posts.firstOrNull { it.id == postToReportId }
-        if (targetPost != null) {
-            ReportPostDialog(
-                onDismiss = { postToReportId = null },
-                onConfirmReport = { reason ->
-                    onReportPost(targetPost, reason)
-                    postToReportId = null
+    val activeReportTarget = reportTarget
+    if (activeReportTarget != null) {
+        ReportContentDialog(
+            targetAuthorName = activeReportTarget.targetAuthorName,
+            onDismiss = { reportTarget = null },
+            onConfirmReport = { reason, blockAuthor ->
+                onReportContent(
+                    activeReportTarget.targetType,
+                    activeReportTarget.targetId,
+                    activeReportTarget.parentPostId,
+                    activeReportTarget.targetAuthorId,
+                    activeReportTarget.snippet,
+                    reason
+                )
+                if (blockAuthor && activeReportTarget.targetAuthorId != currentUserId) {
+                    onToggleBlockUser(
+                        activeReportTarget.targetAuthorId,
+                        activeReportTarget.targetAuthorName
+                    )
                 }
-            )
-        }
+                reportTarget = null
+            }
+        )
     }
 }
 
 @Composable
 private fun CommunityPostCard(
+    currentUserId: String,
     post: CommunityPostEntity,
     comments: List<PostCommentEntity>,
     isCommentsExpanded: Boolean,
     onToggleComments: () -> Unit,
     onToggleLike: () -> Unit,
     onAddComment: (String) -> Unit,
-    onDeleteClick: () -> Unit,
-    onReportClick: () -> Unit,
+    onDeletePostClick: () -> Unit,
+    onDeleteCommentClick: (String) -> Unit,
+    onReportPostClick: () -> Unit,
+    onReportCommentClick: (PostCommentEntity) -> Unit,
+    onBlockAuthorClick: () -> Unit,
     onAuthorClick: () -> Unit,
     onCommentAuthorClick: (String) -> Unit
 ) {
     var commentDraft by rememberSaveable(post.id) { mutableStateOf("") }
-    val isMyPost = post.authorId == CURRENT_USER_ID
+    val isMyPost = post.authorId == currentUserId
+    val isLikedByMe = post.likedByUids.contains(currentUserId)
+    val displayCommentsCount = maxOf(post.commentsCount, comments.size)
 
     Surface(
         modifier = Modifier
@@ -334,10 +453,11 @@ private fun CommunityPostCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    StudentAvatarBadge(
+                    AwaazUserAvatar(
                         name = post.authorName,
-                        colorHex = if (isMyPost) 0xFFAC4B28 else 0xFF745646,
-                        size = 36.dp
+                        photoUrl = post.authorAvatarUrl,
+                        colorHex = post.authorAvatarColorHex,
+                        size = 38.dp
                     )
                     Column {
                         Text(
@@ -347,7 +467,7 @@ private fun CommunityPostCard(
                             color = AwaazDeepChocolate
                         )
                         Text(
-                            text = "${post.authorDepartment} • ${formatRelativeTime(post.createdAt)}",
+                            text = "${post.authorDepartment} • ${formatRelativeTime(post.createdAtMillis)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = AwaazMutedBrown
                         )
@@ -389,15 +509,6 @@ private fun CommunityPostCard(
                 )
             }
 
-            if (post.isReported) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Reported (${post.reportReason ?: "Moderation"})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AwaazMutedBrown
-                )
-            }
-
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = AwaazSubtleBorder)
             Spacer(modifier = Modifier.height(4.dp))
@@ -421,15 +532,15 @@ private fun CommunityPostCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            imageVector = if (isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                             contentDescription = "Like",
-                            tint = if (post.isLikedByMe) AwaazTerracotta else AwaazMutedBrown,
+                            tint = if (isLikedByMe) AwaazTerracotta else AwaazMutedBrown,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = "${post.likesCount}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (post.isLikedByMe) AwaazTerracotta else AwaazMutedBrown
+                            color = if (isLikedByMe) AwaazTerracotta else AwaazMutedBrown
                         )
                     }
 
@@ -449,7 +560,7 @@ private fun CommunityPostCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "${comments.size}",
+                            text = "$displayCommentsCount",
                             style = MaterialTheme.typography.labelMedium,
                             color = AwaazMutedBrown
                         )
@@ -458,7 +569,7 @@ private fun CommunityPostCard(
 
                 if (isMyPost) {
                     IconButton(
-                        onClick = onDeleteClick,
+                        onClick = onDeletePostClick,
                         modifier = Modifier
                             .size(36.dp)
                             .testTag("delete_post_button_${post.id}")
@@ -471,18 +582,33 @@ private fun CommunityPostCard(
                         )
                     }
                 } else {
-                    IconButton(
-                        onClick = onReportClick,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("report_post_button_${post.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Flag,
-                            contentDescription = "Report",
-                            tint = if (post.isReported) AwaazTerracotta else AwaazMutedBrown,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onReportPostClick,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("report_post_button_${post.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Flag,
+                                contentDescription = "Report post",
+                                tint = AwaazMutedBrown,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onBlockAuthorClick,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("block_author_button_${post.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Block,
+                                contentDescription = "Block user",
+                                tint = AwaazMutedBrown,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -495,26 +621,67 @@ private fun CommunityPostCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     comments.forEach { comment ->
+                        val isMyComment = comment.authorId == currentUserId
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = AwaazWarmSand
                         ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text(
-                                    text = comment.authorName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AwaazTerracotta,
-                                    modifier = Modifier.clickable {
-                                        onCommentAuthorClick(comment.authorId)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AwaazUserAvatar(
+                                    name = comment.authorName,
+                                    photoUrl = comment.authorAvatarUrl,
+                                    colorHex = comment.authorAvatarColorHex,
+                                    size = 28.dp,
+                                    onClick = { onCommentAuthorClick(comment.authorId) }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = comment.authorName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AwaazTerracotta,
+                                        modifier = Modifier.clickable {
+                                            onCommentAuthorClick(comment.authorId)
+                                        }
+                                    )
+                                    Text(
+                                        text = comment.content,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = AwaazDeepChocolate
+                                    )
+                                }
+                                if (isMyComment) {
+                                    IconButton(
+                                        onClick = { onDeleteCommentClick(comment.id) },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Delete comment",
+                                            tint = AwaazDangerRed,
+                                            modifier = Modifier.size(15.dp)
+                                        )
                                     }
-                                )
-                                Text(
-                                    text = comment.content,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AwaazDeepChocolate
-                                )
+                                } else {
+                                    IconButton(
+                                        onClick = { onReportCommentClick(comment) },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Flag,
+                                            contentDescription = "Report comment",
+                                            tint = AwaazMutedBrown,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -563,7 +730,9 @@ private fun CommunityPostCard(
 
 @Composable
 private fun CreateCommunityPostDialog(
+    voiceEnabled: Boolean,
     onDismiss: () -> Unit,
+    onFeedback: (String) -> Unit,
     onPublish: (String, String, String, String?) -> Unit
 ) {
     val postCategories = COMMUNITY_CATEGORIES.filter { it != "All" }
@@ -580,6 +749,14 @@ private fun CreateCommunityPostDialog(
             imageUri = uri.toString()
         }
     }
+
+    val launchPostVoice = rememberVoiceInputLauncher(
+        promptTitle = "Dictate your community post",
+        onTranscribed = { spoken ->
+            content = if (content.isBlank()) spoken else "$content $spoken"
+        },
+        onFeedback = onFeedback
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -622,6 +799,17 @@ private fun CreateCommunityPostDialog(
                         value = content,
                         onValueChange = { content = it; errorMsg = null },
                         label = { Text("Write your post") },
+                        trailingIcon = if (voiceEnabled) {
+                            {
+                                IconButton(onClick = launchPostVoice) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Mic,
+                                        contentDescription = "Voice dictation",
+                                        tint = AwaazTerracotta
+                                    )
+                                }
+                            }
+                        } else null,
                         minLines = 3,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -696,36 +884,44 @@ private fun CreateCommunityPostDialog(
 }
 
 @Composable
-private fun ReportPostDialog(
+private fun ReportContentDialog(
+    targetAuthorName: String,
     onDismiss: () -> Unit,
-    onConfirmReport: (String) -> Unit
+    onConfirmReport: (reason: String, blockAuthor: Boolean) -> Unit
 ) {
     val reasons = listOf(
-        "Spam",
-        "Inappropriate language",
-        "Misleading information",
+        "Spam or promotional content",
+        "Harassment or offensive language",
+        "Misleading campus information",
+        "Self-harm or safety concern",
         "Other"
     )
     var selectedReason by rememberSaveable { mutableStateOf(reasons.first()) }
+    var alsoBlockAuthor by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = AwaazCreamBg,
         title = {
             Text(
-                text = "Report Post",
+                text = "Report Content",
                 style = MaterialTheme.typography.titleLarge,
                 color = AwaazDeepChocolate
             )
         },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Reported items are hidden from your feed immediately and sent to AWAAZ moderators.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AwaazMutedBrown
+                )
                 reasons.forEach { reason ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { selectedReason = reason }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
@@ -739,19 +935,88 @@ private fun ReportPostDialog(
                         )
                     }
                 }
+                HorizontalDivider(color = AwaazSubtleBorder)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { alsoBlockAuthor = !alsoBlockAuthor }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.Checkbox(
+                        checked = alsoBlockAuthor,
+                        onCheckedChange = { alsoBlockAuthor = it }
+                    )
+                    Text(
+                        text = "Also block $targetAuthorName",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AwaazDeepChocolate
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirmReport(selectedReason) },
+                onClick = { onConfirmReport(selectedReason, alsoBlockAuthor) },
                 colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta)
             ) {
-                Text("Report", color = AwaazIvorySurface)
+                Text("Submit Report", color = AwaazIvorySurface)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = AwaazDeepChocolate)
+            }
+        }
+    )
+}
+
+@Composable
+fun CommunityGuidelinesDialog(
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AwaazCreamBg,
+        title = {
+            Text(
+                text = "AWAAZ Community Guidelines",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = AwaazDeepChocolate
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "1. Respect & Empathy: Treat every student with dignity. Harassment, bullying, hate speech, or personal attacks are strictly prohibited.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AwaazDeepChocolate
+                )
+                Text(
+                    text = "2. Academic Integrity: Share legitimate study notes, past papers, and guides. Do not post active exam leaks or plagiarized material.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AwaazDeepChocolate
+                )
+                Text(
+                    text = "3. Privacy Protection: Never post another student's private phone number, address, or ID card details without their consent.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AwaazDeepChocolate
+                )
+                Text(
+                    text = "4. Reporting & Blocking: Use the Flag icon on any post, comment, or story to report violations or block abusive accounts.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AwaazDeepChocolate
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta)
+            ) {
+                Text("I Understand", color = AwaazIvorySurface)
             }
         }
     )

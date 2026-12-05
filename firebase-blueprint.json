@@ -1,0 +1,365 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public student profile and live presence status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Display name of the student." },
+        "username": { "type": "string", "description": "Unique handle." },
+        "gender": { "type": "string", "enum": ["female", "male", "unspecified"] },
+        "department": { "type": "string" },
+        "semester": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "avatarColorHex": { "type": "integer" },
+        "onlineStatus": { "type": "boolean" },
+        "showOnline": { "type": "boolean" },
+        "showDepartment": { "type": "boolean" },
+        "showProfile": { "type": "boolean" },
+        "onboardingDone": { "type": "boolean" },
+        "preferredLanguage": { "type": "string" },
+        "interests": { "type": "array" },
+        "blockedUids": { "type": "array" },
+        "lastMood": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "name", "gender", "department", "semester", "onlineStatus", "showOnline", "showDepartment", "showProfile", "onboardingDone", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Strictly owner-isolated PII and private preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "rollNumber": { "type": "string" },
+        "phone": { "type": "string" },
+        "emergencyContactName": { "type": "string" },
+        "emergencyContactPhone": { "type": "string" },
+        "voiceEnabled": { "type": "boolean" },
+        "notifyAnnouncements": { "type": "boolean" },
+        "notifyReplies": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "email", "voiceEnabled", "notifyAnnouncements", "notifyReplies", "updatedAt"]
+    },
+    "MoodEntry": {
+      "title": "MoodEntry",
+      "description": "Student mood check-in log stored under users/{userId}/moods.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mood": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "mood", "createdAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Student community post.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "authorColorHex": { "type": "integer" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "likesCount": { "type": "integer" },
+        "likedByUids": { "type": "array" },
+        "commentsCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "category", "title", "content", "likesCount", "likedByUids", "commentsCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "Comment under a community post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "authorColorHex": { "type": "integer" },
+        "content": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "authorName", "content", "visibility", "createdAt"]
+    },
+    "LostFoundItem": {
+      "title": "LostFoundItem",
+      "description": "Campus lost or found item listing.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "type": { "type": "string", "enum": ["LOST", "FOUND"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "dateString": { "type": "string" },
+        "location": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "resolved": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "type", "title", "description", "category", "dateString", "location", "contactInfo", "resolved", "visibility", "createdAt", "updatedAt"]
+    },
+    "HelpRequest": {
+      "title": "HelpRequest",
+      "description": "Peer help request.",
+      "type": "object",
+      "properties": {
+        "requesterId": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "situation": { "type": "string" },
+        "urgency": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "Assistance Offered", "Resolved"] },
+        "offersCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterId", "requesterName", "category", "title", "situation", "urgency", "status", "offersCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "HelpOffer": {
+      "title": "HelpOffer",
+      "description": "Peer offer of assistance under a help request.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string" },
+        "helperId": { "type": "string" },
+        "helperName": { "type": "string" },
+        "message": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "helperId", "helperName", "message", "contactInfo", "visibility", "createdAt"]
+    },
+    "CoordinationCampaign": {
+      "title": "CoordinationCampaign",
+      "description": "Play-compliant mutual aid coordination board entry (no in-app payment processing).",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "beneficiaryStory": { "type": "string" },
+        "organizerContact": { "type": "string" },
+        "deadlineDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Closed"] },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorId", "creatorName", "category", "title", "description", "beneficiaryStory", "organizerContact", "deadlineDate", "status", "visibility", "createdAt", "updatedAt"]
+    },
+    "StudyResource": {
+      "title": "StudyResource",
+      "description": "Shared academic notes or study material metadata.",
+      "type": "object",
+      "properties": {
+        "uploaderId": { "type": "string" },
+        "uploaderName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "department": { "type": "string" },
+        "semester": { "type": "string" },
+        "subject": { "type": "string" },
+        "fileName": { "type": "string" },
+        "fileSizeLabel": { "type": "string" },
+        "fileUrl": { "type": "string" },
+        "previewText": { "type": "string" },
+        "downloadsCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uploaderId", "uploaderName", "title", "description", "category", "department", "semester", "subject", "fileName", "fileSizeLabel", "previewText", "downloadsCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "SuccessStory": {
+      "title": "SuccessStory",
+      "description": "Student success story about how AWAAZ helped them.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "title": { "type": "string" },
+        "storyText": { "type": "string" },
+        "tag": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorRole", "title", "storyText", "tag", "visibility", "createdAt", "updatedAt"]
+    },
+    "FoodShop": {
+      "title": "FoodShop",
+      "description": "Admin-managed campus food shop.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "locationLabel": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "mapQuery": { "type": "string" },
+        "menuSummary": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "locationLabel", "phoneNumber", "mapQuery", "menuSummary", "visibility", "createdAt", "updatedAt"]
+    },
+    "FoodOrder": {
+      "title": "FoodOrder",
+      "description": "Student food order request.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "shopId": { "type": "string" },
+        "shopName": { "type": "string" },
+        "itemsSummary": { "type": "string" },
+        "totalPricePkr": { "type": "integer" },
+        "deliveryNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["Placed", "Confirmed", "Completed", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "shopId", "shopName", "itemsSummary", "totalPricePkr", "deliveryNote", "status", "createdAt", "updatedAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "UGC moderation report for posts, comments, or stories.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["POST", "COMMENT", "STORY"] },
+        "targetId": { "type": "string" },
+        "targetAuthorId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "targetAuthorId", "reason", "status", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Admin-managed campus announcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "category": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["CAMPUS"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "summary", "category", "visibility", "createdAt"]
+    },
+    "EmergencyContactsConfig": {
+      "title": "EmergencyContactsConfig",
+      "description": "Remote SOS emergency contacts document stored at appConfig/emergencyContacts.",
+      "type": "object",
+      "properties": {
+        "facultyName": { "type": "string" },
+        "facultyRole": { "type": "string" },
+        "facultyPhone": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerRole": { "type": "string" },
+        "ownerPhone": { "type": "string" },
+        "rescueName": { "type": "string" },
+        "rescuePhone": { "type": "string" },
+        "policeName": { "type": "string" },
+        "policePhone": { "type": "string" },
+        "disclaimer": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["facultyName", "facultyRole", "facultyPhone", "ownerName", "ownerRole", "ownerPhone", "rescueName", "rescuePhone", "policeName", "policePhone", "disclaimer", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public student profile and live presence."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strictly owner-isolated PII and settings."
+    },
+    "/users/{userId}/moods/{moodId}": {
+      "schema": { "$ref": "#/entities/MoodEntry" },
+      "description": "Owner-scoped mood check-in history."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Campus community posts."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Comments under a community post."
+    },
+    "/lostFound/{itemId}": {
+      "schema": { "$ref": "#/entities/LostFoundItem" },
+      "description": "Lost and found campus items."
+    },
+    "/helpRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/HelpRequest" },
+      "description": "Peer help requests."
+    },
+    "/helpRequests/{requestId}/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/HelpOffer" },
+      "description": "Offers of assistance for a help request."
+    },
+    "/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/CoordinationCampaign" },
+      "description": "Mutual aid coordination board entries."
+    },
+    "/studyResources/{resourceId}": {
+      "schema": { "$ref": "#/entities/StudyResource" },
+      "description": "Shared study materials."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/SuccessStory" },
+      "description": "Student success stories."
+    },
+    "/foodShops/{shopId}": {
+      "schema": { "$ref": "#/entities/FoodShop" },
+      "description": "Admin-managed food shops near campus."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/FoodOrder" },
+      "description": "User-scoped food order requests."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "UGC moderation reports."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Admin-managed campus announcements."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/EmergencyContactsConfig" },
+      "description": "Admin-managed SOS emergency contacts configuration."
+    }
+  }
+}

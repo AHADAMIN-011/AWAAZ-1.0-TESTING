@@ -13,14 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,12 +49,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.CURRENT_USER_ID
 import com.example.data.HelpOfferEntity
 import com.example.data.HelpRequestEntity
 import com.example.ui.components.AwaazCategoryChip
 import com.example.ui.components.AwaazEmptyState
 import com.example.ui.components.AwaazPillSearchBar
+import com.example.ui.components.AwaazStaggeredReveal
 import com.example.ui.components.AwaazStatusBadge
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDangerRed
@@ -84,15 +85,19 @@ val HELP_STATUSES = listOf(
 
 @Composable
 fun HelpAssistanceScreen(
+    currentUserId: String,
+    voiceEnabled: Boolean,
     requests: List<HelpRequestEntity>,
-    offers: List<HelpOfferEntity>,
+    offersByRequest: Map<String, List<HelpOfferEntity>>,
     autoOpenCreateDialog: Boolean,
     onConsumeAutoOpenCreate: () -> Unit,
+    onObserveOffers: (String) -> Unit,
     onSubmitRequest: (String, String, String, String) -> Unit,
     onOfferAssistance: (HelpRequestEntity, String, String) -> Unit,
     onUpdateStatus: (HelpRequestEntity, String) -> Unit,
-    onDeleteRequest: (Long) -> Unit,
+    onDeleteRequest: (String) -> Unit,
     onOpenStudentProfile: (String) -> Unit,
+    onFeedback: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -101,14 +106,21 @@ fun HelpAssistanceScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
     var showCreateRequestDialog by rememberSaveable { mutableStateOf(false) }
-    var inspectedRequestId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var offerTargetRequestId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var requestToDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var inspectedRequestId by rememberSaveable { mutableStateOf<String?>(null) }
+    var offerTargetRequestId by rememberSaveable { mutableStateOf<String?>(null) }
+    var requestToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(autoOpenCreateDialog) {
         if (autoOpenCreateDialog) {
             showCreateRequestDialog = true
             onConsumeAutoOpenCreate()
+        }
+    }
+
+    LaunchedEffect(inspectedRequestId) {
+        val reqId = inspectedRequestId
+        if (!reqId.isNullOrBlank()) {
+            onObserveOffers(reqId)
         }
     }
 
@@ -156,22 +168,31 @@ fun HelpAssistanceScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .testTag("help_requests_list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 0) {
+                AwaazStaggeredReveal(index = 0) {
                     Column {
-                        Text(
-                            text = "Help & Assistance",
-                            style = MaterialTheme.typography.displayMedium,
-                            color = AwaazDeepChocolate
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = AwaazDeepChocolate
+                                )
+                            }
+                            Text(
+                                text = "Peer Help & Assistance",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = AwaazDeepChocolate
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         AwaazPillSearchBar(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholder = "Search help requests...",
+                            placeholder = "Search peer help requests...",
                             testTag = "help_search_input"
                         )
                     }
@@ -179,7 +200,7 @@ fun HelpAssistanceScreen(
             }
 
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 1) {
+                AwaazStaggeredReveal(index = 1) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(HELP_CATEGORIES) { cat ->
                             AwaazCategoryChip(
@@ -194,18 +215,19 @@ fun HelpAssistanceScreen(
 
             if (filteredRequests.isEmpty()) {
                 item {
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    AwaazStaggeredReveal(index = 2) {
                         AwaazEmptyState(
                             icon = Icons.Outlined.VolunteerActivism,
                             title = "No requests yet",
-                            subtitle = "Tap 'Request Help' below to submit a support request."
+                            subtitle = "Tap 'Request Help' below to submit a peer support request."
                         )
                     }
                 }
             } else {
                 items(filteredRequests, key = { it.id }) { req ->
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    AwaazStaggeredReveal(index = 2) {
                         HelpRequestCard(
+                            currentUserId = currentUserId,
                             request = req,
                             onOpenDetails = { inspectedRequestId = req.id },
                             onOfferHelpClick = { offerTargetRequestId = req.id },
@@ -220,7 +242,9 @@ fun HelpAssistanceScreen(
 
     if (showCreateRequestDialog) {
         SubmitHelpRequestDialog(
+            voiceEnabled = voiceEnabled,
             onDismiss = { showCreateRequestDialog = false },
+            onFeedback = onFeedback,
             onSubmit = { category, title, situation, urgency ->
                 onSubmitRequest(category, title, situation, urgency)
                 showCreateRequestDialog = false
@@ -229,8 +253,9 @@ fun HelpAssistanceScreen(
     }
 
     if (inspectedRequest != null) {
-        val reqOffers = offers.filter { it.requestId == inspectedRequest.id }
+        val reqOffers = offersByRequest[inspectedRequest.id].orEmpty()
         HelpRequestDetailDialog(
+            currentUserId = currentUserId,
             request = inspectedRequest,
             offers = reqOffers,
             onDismiss = { inspectedRequestId = null },
@@ -302,13 +327,14 @@ fun HelpAssistanceScreen(
 
 @Composable
 private fun HelpRequestCard(
+    currentUserId: String,
     request: HelpRequestEntity,
     onOpenDetails: () -> Unit,
     onOfferHelpClick: () -> Unit,
     onMarkResolvedClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    val isMine = request.requesterId == CURRENT_USER_ID
+    val isMine = request.requesterId == currentUserId
 
     Surface(
         modifier = Modifier
@@ -420,6 +446,7 @@ private fun HelpRequestCard(
 
 @Composable
 private fun HelpRequestDetailDialog(
+    currentUserId: String,
     request: HelpRequestEntity,
     offers: List<HelpOfferEntity>,
     onDismiss: () -> Unit,
@@ -427,6 +454,8 @@ private fun HelpRequestDetailDialog(
     onChangeStatus: (String) -> Unit,
     onOpenRequesterProfile: () -> Unit
 ) {
+    val isMine = request.requesterId == currentUserId
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = AwaazCreamBg,
@@ -470,21 +499,23 @@ private fun HelpRequestDetailDialog(
                     )
                 }
 
-                item {
-                    Text(
-                        text = "Status (Demo)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = AwaazMutedBrown
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(HELP_STATUSES) { statusOption ->
-                            AwaazCategoryChip(
-                                label = statusOption,
-                                selected = request.status == statusOption,
-                                onClick = { onChangeStatus(statusOption) }
-                            )
+                if (isMine) {
+                    item {
+                        Text(
+                            text = "Update Request Status",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AwaazMutedBrown
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(HELP_STATUSES) { statusOption ->
+                                AwaazCategoryChip(
+                                    label = statusOption,
+                                    selected = request.status == statusOption,
+                                    onClick = { onChangeStatus(statusOption) }
+                                )
+                            }
                         }
                     }
                 }
@@ -492,7 +523,7 @@ private fun HelpRequestDetailDialog(
                 if (offers.isNotEmpty()) {
                     item {
                         Text(
-                            text = "Offers (${offers.size})",
+                            text = "Peer Offers (${offers.size})",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = AwaazDeepChocolate
@@ -528,7 +559,7 @@ private fun HelpRequestDetailDialog(
             }
         },
         confirmButton = {
-            if (request.status != "Resolved") {
+            if (!isMine && request.status != "Resolved") {
                 Button(
                     onClick = onOfferAssistance,
                     colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta)
@@ -547,7 +578,9 @@ private fun HelpRequestDetailDialog(
 
 @Composable
 private fun SubmitHelpRequestDialog(
+    voiceEnabled: Boolean,
     onDismiss: () -> Unit,
+    onFeedback: (String) -> Unit,
     onSubmit: (String, String, String, String) -> Unit
 ) {
     val categories = HELP_CATEGORIES.filter { it != "All" }
@@ -556,12 +589,20 @@ private fun SubmitHelpRequestDialog(
     var situation by rememberSaveable { mutableStateOf("") }
     var errorMsg by rememberSaveable { mutableStateOf<String?>(null) }
 
+    val launchVoice = rememberVoiceInputLauncher(
+        promptTitle = "Describe the help you need",
+        onTranscribed = { spoken ->
+            situation = if (situation.isBlank()) spoken else "$situation $spoken"
+        },
+        onFeedback = onFeedback
+    )
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = AwaazCreamBg,
         title = {
             Text(
-                text = "Request Help",
+                text = "Request Peer Help",
                 style = MaterialTheme.typography.titleLarge,
                 color = AwaazDeepChocolate
             )
@@ -595,6 +636,17 @@ private fun SubmitHelpRequestDialog(
                         value = situation,
                         onValueChange = { situation = it; errorMsg = null },
                         label = { Text("Details") },
+                        trailingIcon = if (voiceEnabled) {
+                            {
+                                IconButton(onClick = launchVoice) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Mic,
+                                        contentDescription = "Voice dictation",
+                                        tint = AwaazTerracotta
+                                    )
+                                }
+                            }
+                        } else null,
                         minLines = 3,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -650,7 +702,7 @@ private fun OfferAssistanceDialog(
         containerColor = AwaazCreamBg,
         title = {
             Text(
-                text = "Offer Help",
+                text = "Offer Peer Help",
                 style = MaterialTheme.typography.titleLarge,
                 color = AwaazDeepChocolate
             )
@@ -665,7 +717,7 @@ private fun OfferAssistanceDialog(
                 OutlinedTextField(
                     value = message,
                     onValueChange = { message = it; errorMsg = null },
-                    label = { Text("Message") },
+                    label = { Text("How can you help?") },
                     minLines = 2,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -674,7 +726,7 @@ private fun OfferAssistanceDialog(
                 OutlinedTextField(
                     value = contactInfo,
                     onValueChange = { contactInfo = it },
-                    label = { Text("Contact Info") },
+                    label = { Text("Your Contact Info (Email / Phone)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

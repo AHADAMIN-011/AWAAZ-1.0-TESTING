@@ -10,7 +10,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.PictureAsPdf
@@ -40,7 +38,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,11 +59,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.CURRENT_USER_ID
 import com.example.data.StudyResourceEntity
 import com.example.ui.components.AwaazCategoryChip
 import com.example.ui.components.AwaazEmptyState
 import com.example.ui.components.AwaazPillSearchBar
+import com.example.ui.components.AwaazStaggeredReveal
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDangerRed
 import com.example.ui.theme.AwaazDeepChocolate
@@ -75,7 +72,6 @@ import com.example.ui.theme.AwaazMutedBrown
 import com.example.ui.theme.AwaazPeachSurface
 import com.example.ui.theme.AwaazSubtleBorder
 import com.example.ui.theme.AwaazTerracotta
-import com.example.ui.theme.AwaazTerracottaLight
 import com.example.ui.theme.AwaazWarmSand
 
 val RESOURCE_CATEGORIES = listOf(
@@ -94,18 +90,20 @@ val DEPARTMENTS_LIST = listOf(
     "Electrical Engineering",
     "Business Administration",
     "Architecture & Design",
-    "Bio-Medical Sciences"
+    "Bio-Medical Sciences",
+    "Social Sciences"
 )
 
 val SEMESTERS_LIST = listOf("All Semesters") + (1..8).map { "Semester $it" }
 
 @Composable
 fun StudyMaterialsScreen(
+    currentUserId: String,
     resources: List<StudyResourceEntity>,
     onUploadResource: (String, String, String, String, String, String, String, String, String?, String) -> Unit,
     onToggleFavorite: (StudyResourceEntity) -> Unit,
     onRecordOpenOrDownload: (StudyResourceEntity) -> Unit,
-    onDeleteResource: (Long) -> Unit,
+    onDeleteResource: (String) -> Unit,
     onShowFeedback: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -120,14 +118,15 @@ fun StudyMaterialsScreen(
     var favoritesOnly by rememberSaveable { mutableStateOf(false) }
 
     var showUploadDialog by rememberSaveable { mutableStateOf(false) }
-    var inspectedResourceId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var resourceToDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var inspectedResourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var resourceToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val filteredResources = resources.filter { res ->
+        val isFav = res.favoritedByUids.contains(currentUserId)
         val matchesCategory = selectedCategory == "All" || res.category == selectedCategory
         val matchesDept = selectedDepartment == "All Departments" || res.department == selectedDepartment
         val matchesSem = selectedSemester == "All Semesters" || res.semester == selectedSemester
-        val matchesFav = !favoritesOnly || res.isFavorite
+        val matchesFav = !favoritesOnly || isFav
         val q = searchQuery.trim().lowercase()
         val matchesSearch = q.isEmpty() ||
             res.title.lowercase().contains(q) ||
@@ -171,11 +170,11 @@ fun StudyMaterialsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .testTag("study_resources_list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 92.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 0) {
+                AwaazStaggeredReveal(index = 0) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onBack) {
@@ -202,9 +201,8 @@ fun StudyMaterialsScreen(
                 }
             }
 
-            // Category & Favorites Filter Row
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 1) {
+                AwaazStaggeredReveal(index = 1) {
                     Column {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item {
@@ -248,7 +246,7 @@ fun StudyMaterialsScreen(
 
             if (filteredResources.isEmpty()) {
                 item {
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    AwaazStaggeredReveal(index = 2) {
                         AwaazEmptyState(
                             icon = Icons.Outlined.MenuBook,
                             title = "No study materials yet",
@@ -258,8 +256,9 @@ fun StudyMaterialsScreen(
                 }
             } else {
                 items(filteredResources, key = { it.id }) { resource ->
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    AwaazStaggeredReveal(index = 2) {
                         StudyResourceCard(
+                            currentUserId = currentUserId,
                             resource = resource,
                             onOpenPreview = {
                                 onRecordOpenOrDownload(resource)
@@ -276,6 +275,7 @@ fun StudyMaterialsScreen(
 
     if (inspectedResource != null) {
         StudyResourceReaderDialog(
+            currentUserId = currentUserId,
             resource = inspectedResource,
             onDismiss = { inspectedResourceId = null },
             onToggleFavorite = { onToggleFavorite(inspectedResource) },
@@ -289,11 +289,11 @@ fun StudyMaterialsScreen(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(intent)
-                    } catch (e: Exception) {
-                        onShowFeedback("Opened local offline copy of ${inspectedResource.fileName}.")
+                    } catch (_: Exception) {
+                        onShowFeedback("Opened ${inspectedResource.fileName} in reader view.")
                     }
                 } else {
-                    onShowFeedback("Saved offline copy of '${inspectedResource.fileName}' to local downloads.")
+                    onShowFeedback("Viewing study notes for '${inspectedResource.fileName}'.")
                 }
             }
         )
@@ -323,7 +323,7 @@ fun StudyMaterialsScreen(
             },
             text = {
                 Text(
-                    text = "This study material will be removed from your local library.",
+                    text = "This study material will be removed from the campus library.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = AwaazMutedBrown
                 )
@@ -350,12 +350,14 @@ fun StudyMaterialsScreen(
 
 @Composable
 private fun StudyResourceCard(
+    currentUserId: String,
     resource: StudyResourceEntity,
     onOpenPreview: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    val isMine = resource.uploaderId == CURRENT_USER_ID
+    val isMine = resource.uploaderId == currentUserId
+    val isFav = resource.favoritedByUids.contains(currentUserId)
 
     Surface(
         modifier = Modifier
@@ -407,9 +409,9 @@ private fun StudyResourceCard(
                     modifier = Modifier.testTag("favorite_resource_button_${resource.id}")
                 ) {
                     Icon(
-                        imageVector = if (resource.isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        imageVector = if (isFav) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = "Save to favorites",
-                        tint = if (resource.isFavorite) AwaazTerracotta else AwaazMutedBrown
+                        tint = if (isFav) AwaazTerracotta else AwaazMutedBrown
                     )
                 }
             }
@@ -519,11 +521,14 @@ private fun StudyResourceCard(
 
 @Composable
 private fun StudyResourceReaderDialog(
+    currentUserId: String,
     resource: StudyResourceEntity,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenExternalPdf: () -> Unit
 ) {
+    val isFav = resource.favoritedByUids.contains(currentUserId)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = AwaazCreamBg,
@@ -569,7 +574,7 @@ private fun StudyResourceReaderDialog(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = "LOCAL OFFLINE DOCUMENT PREVIEW",
+                                text = "DOCUMENT SUMMARY & KEY NOTES",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AwaazTerracotta,
                                 fontWeight = FontWeight.Bold
@@ -591,7 +596,7 @@ private fun StudyResourceReaderDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onToggleFavorite) {
                     Text(
-                        text = if (resource.isFavorite) "Saved ★" else "Favorite ☆",
+                        text = if (isFav) "Saved ★" else "Favorite ☆",
                         color = AwaazTerracotta
                     )
                 }
@@ -599,7 +604,7 @@ private fun StudyResourceReaderDialog(
                     onClick = onOpenExternalPdf,
                     colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta)
                 ) {
-                    Text("Download / Open PDF", color = AwaazIvorySurface)
+                    Text("Open Document", color = AwaazIvorySurface)
                 }
             }
         },
@@ -782,7 +787,7 @@ private fun UploadStudyResourceDialog(
                     OutlinedTextField(
                         value = samplePreview,
                         onValueChange = { samplePreview = it },
-                        label = { Text("Key Notes / Text Summary for Offline Reader") },
+                        label = { Text("Key Notes / Text Summary for Reader") },
                         placeholder = { Text("Paste key formulas or chapter outline...") },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()

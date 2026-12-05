@@ -1,107 +1,462 @@
 package com.example.viewmodel
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AnnouncementEntity
-import com.example.data.AwaazDatabase
-import com.example.data.AwaazRepository
-import com.example.data.CURRENT_USER_ID
-import com.example.data.CampaignContributionEntity
+import com.example.data.AwaazSuccessStory
+import com.example.data.CampaignRepository
+import com.example.data.CampusFoodShop
 import com.example.data.CommunityPostEntity
+import com.example.data.ContentReport
+import com.example.data.EmergencyContactsConfig
+import com.example.data.EmergencyRepository
+import com.example.data.FirestoreCampaignRepository
+import com.example.data.FirestoreEmergencyRepository
+import com.example.data.FirestoreFoodRepository
+import com.example.data.FirestoreHelpRepository
+import com.example.data.FirestoreLostFoundRepository
+import com.example.data.FirestoreModerationRepository
+import com.example.data.FirestorePostRepository
+import com.example.data.FirestorePresenceRepository
+import com.example.data.FirestoreStoryRepository
+import com.example.data.FirestoreStudyRepository
+import com.example.data.FirestoreUserRepository
+import com.example.data.FoodRepository
 import com.example.data.FundraisingCampaignEntity
 import com.example.data.HelpOfferEntity
+import com.example.data.HelpRepository
 import com.example.data.HelpRequestEntity
+import com.example.data.LocalFoodOrder
 import com.example.data.LostFoundItemEntity
+import com.example.data.LostFoundRepository
+import com.example.data.ModerationRepository
+import com.example.data.MoodEntry
+import com.example.data.OnlineCommunityUser
 import com.example.data.PostCommentEntity
-import com.example.data.StudentProfileEntity
+import com.example.data.PostRepository
+import com.example.data.PresenceRepository
+import com.example.data.ProfanityFilter
+import com.example.data.StoryRepository
+import com.example.data.StudyRepository
 import com.example.data.StudyResourceEntity
+import com.example.data.UserPrivateInfo
+import com.example.data.UserProfile
+import com.example.data.UserRepository
+import com.example.data.copyUriToInternalStorage
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class AwaazDestination {
     HOME,
-    COMMUNITY,
     LOST_FOUND,
+    SOS,
+    COMMUNITY,
+    PROFILE,
     HELP,
-    MORE,
     FUNDRAISING,
-    STUDY_MATERIALS,
-    PROFILE
+    STUDY_MATERIALS
 }
 
-class AwaazViewModel(application: Application) : AndroidViewModel(application) {
+class AwaazViewModel(
+    private val appContext: Context,
+    val currentUserId: String,
+    databaseId: String,
+    initialDisplayName: String,
+    initialEmail: String,
+    initialPhotoUrl: String
+) : ViewModel() {
 
-    private val repository: AwaazRepository =
-        AwaazRepository(AwaazDatabase.getInstance(application).awaazDao())
+    private val userRepository: UserRepository = FirestoreUserRepository(appContext, databaseId)
+    private val presenceRepository: PresenceRepository = FirestorePresenceRepository(databaseId)
+    private val postRepository: PostRepository = FirestorePostRepository(databaseId)
+    private val lostFoundRepository: LostFoundRepository = FirestoreLostFoundRepository(databaseId)
+    private val helpRepository: HelpRepository = FirestoreHelpRepository(databaseId)
+    private val studyRepository: StudyRepository = FirestoreStudyRepository(databaseId)
+    private val storyRepository: StoryRepository = FirestoreStoryRepository(databaseId)
+    private val foodRepository: FoodRepository = FirestoreFoodRepository(databaseId)
+    private val emergencyRepository: EmergencyRepository = FirestoreEmergencyRepository(databaseId)
+    private val campaignRepository: CampaignRepository = FirestoreCampaignRepository(databaseId)
+    private val moderationRepository: ModerationRepository = FirestoreModerationRepository(databaseId)
 
-    val profiles: StateFlow<List<StudentProfileEntity>> = repository.allProfiles
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _currentUser = MutableStateFlow<UserProfile?>(null)
+    val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
 
-    val currentUser: StateFlow<StudentProfileEntity?> = repository.currentUserProfile
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    private val _privateInfo = MutableStateFlow<UserPrivateInfo?>(null)
+    val privateInfo: StateFlow<UserPrivateInfo?> = _privateInfo.asStateFlow()
 
-    val posts: StateFlow<List<CommunityPostEntity>> = repository.allPosts
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _moodHistory = MutableStateFlow<List<MoodEntry>>(emptyList())
+    val moodHistory: StateFlow<List<MoodEntry>> = _moodHistory.asStateFlow()
 
-    val comments: StateFlow<List<PostCommentEntity>> = repository.allComments
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _isAdmin = MutableStateFlow(false)
+    val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
 
-    val lostFoundItems: StateFlow<List<LostFoundItemEntity>> = repository.allLostFoundItems
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _onlineUsers = MutableStateFlow<List<OnlineCommunityUser>>(emptyList())
+    val onlineUsers: StateFlow<List<OnlineCommunityUser>> = _onlineUsers.asStateFlow()
 
-    val helpRequests: StateFlow<List<HelpRequestEntity>> = repository.allHelpRequests
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _posts = MutableStateFlow<List<CommunityPostEntity>>(emptyList())
+    val posts: StateFlow<List<CommunityPostEntity>> = _posts.asStateFlow()
 
-    val helpOffers: StateFlow<List<HelpOfferEntity>> = repository.allHelpOffers
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _commentsByPost = MutableStateFlow<Map<String, List<PostCommentEntity>>>(emptyMap())
+    val commentsByPost: StateFlow<Map<String, List<PostCommentEntity>>> = _commentsByPost.asStateFlow()
 
-    val campaigns: StateFlow<List<FundraisingCampaignEntity>> = repository.allCampaigns
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _lostFoundItems = MutableStateFlow<List<LostFoundItemEntity>>(emptyList())
+    val lostFoundItems: StateFlow<List<LostFoundItemEntity>> = _lostFoundItems.asStateFlow()
 
-    val contributions: StateFlow<List<CampaignContributionEntity>> = repository.allContributions
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _helpRequests = MutableStateFlow<List<HelpRequestEntity>>(emptyList())
+    val helpRequests: StateFlow<List<HelpRequestEntity>> = _helpRequests.asStateFlow()
 
-    val studyResources: StateFlow<List<StudyResourceEntity>> = repository.allStudyResources
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _offersByRequest = MutableStateFlow<Map<String, List<HelpOfferEntity>>>(emptyMap())
+    val offersByRequest: StateFlow<Map<String, List<HelpOfferEntity>>> = _offersByRequest.asStateFlow()
 
-    val announcements: StateFlow<List<AnnouncementEntity>> = repository.allAnnouncements
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _campaigns = MutableStateFlow<List<FundraisingCampaignEntity>>(emptyList())
+    val campaigns: StateFlow<List<FundraisingCampaignEntity>> = _campaigns.asStateFlow()
+
+    private val _studyResources = MutableStateFlow<List<StudyResourceEntity>>(emptyList())
+    val studyResources: StateFlow<List<StudyResourceEntity>> = _studyResources.asStateFlow()
+
+    private val _stories = MutableStateFlow<List<AwaazSuccessStory>>(emptyList())
+    val stories: StateFlow<List<AwaazSuccessStory>> = _stories.asStateFlow()
+
+    private val _foodShops = MutableStateFlow<List<CampusFoodShop>>(emptyList())
+    val foodShops: StateFlow<List<CampusFoodShop>> = _foodShops.asStateFlow()
+
+    private val _userOrders = MutableStateFlow<List<LocalFoodOrder>>(emptyList())
+    val userOrders: StateFlow<List<LocalFoodOrder>> = _userOrders.asStateFlow()
+
+    private val _emergencyContacts = MutableStateFlow(EmergencyContactsConfig())
+    val emergencyContacts: StateFlow<EmergencyContactsConfig> = _emergencyContacts.asStateFlow()
+
+    private val _reports = MutableStateFlow<List<ContentReport>>(emptyList())
+    val reports: StateFlow<List<ContentReport>> = _reports.asStateFlow()
+
+    private val _hiddenTargetIds = MutableStateFlow<Set<String>>(emptySet())
+    val hiddenTargetIds: StateFlow<Set<String>> = _hiddenTargetIds.asStateFlow()
+
+    private val _inspectedProfile = MutableStateFlow<UserProfile?>(null)
+    val inspectedProfile: StateFlow<UserProfile?> = _inspectedProfile.asStateFlow()
+
+    private val _announcements = MutableStateFlow<List<AnnouncementEntity>>(emptyList())
+    val announcements: StateFlow<List<AnnouncementEntity>> = _announcements.asStateFlow()
 
     private val _currentDestination = MutableStateFlow(AwaazDestination.HOME)
     val currentDestination: StateFlow<AwaazDestination> = _currentDestination.asStateFlow()
 
     private val _navigationBackStack = MutableStateFlow<List<AwaazDestination>>(emptyList())
 
-    // Inspected Student Profile ID (defaults to CURRENT_USER_ID when opening own profile)
-    private val _inspectedProfileId = MutableStateFlow(CURRENT_USER_ID)
+    private val _inspectedProfileId = MutableStateFlow(currentUserId)
     val inspectedProfileId: StateFlow<String> = _inspectedProfileId.asStateFlow()
 
-    // Quick-open triggers when navigating from Home cards
     private val _openCreateHelpDialogOnArrival = MutableStateFlow(false)
     val openCreateHelpDialogOnArrival: StateFlow<Boolean> = _openCreateHelpDialogOnArrival.asStateFlow()
 
     private val _openCreateLostFoundDialogOnArrival = MutableStateFlow(false)
     val openCreateLostFoundDialogOnArrival: StateFlow<Boolean> = _openCreateLostFoundDialogOnArrival.asStateFlow()
 
-    private val _selectedPostIdFromHome = MutableStateFlow<Long?>(null)
-    val selectedPostIdFromHome: StateFlow<Long?> = _selectedPostIdFromHome.asStateFlow()
+    private val _selectedPostIdFromHome = MutableStateFlow<String?>(null)
+    val selectedPostIdFromHome: StateFlow<String?> = _selectedPostIdFromHome.asStateFlow()
 
-    // Toast / Snackbar banner feedback
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
+    private val _isInitialProfileLoaded = MutableStateFlow(false)
+    val isInitialProfileLoaded: StateFlow<Boolean> = _isInitialProfileLoaded.asStateFlow()
+
     init {
+        initializeAndObserveStreams(
+            initialDisplayName = initialDisplayName,
+            initialEmail = initialEmail,
+            initialPhotoUrl = initialPhotoUrl
+        )
+    }
+
+    private fun initializeAndObserveStreams(
+        initialDisplayName: String,
+        initialEmail: String,
+        initialPhotoUrl: String
+    ) {
+        // 1. Initialize user profile & private info in Firestore on first login
         viewModelScope.launch {
-            repository.ensureSeeded()
+            userRepository.ensureUserInitialized(
+                uid = currentUserId,
+                displayName = initialDisplayName,
+                email = initialEmail,
+                photoUrl = initialPhotoUrl
+            ).onSuccess { profile ->
+                if (_currentUser.value == null) {
+                    _currentUser.value = profile
+                }
+                _isInitialProfileLoaded.value = true
+            }.onFailure {
+                _isInitialProfileLoaded.value = true
+            }
+        }
+
+        // 2. Observe current user profile stream
+        viewModelScope.launch {
+            try {
+                userRepository.getCurrentUserStream(currentUserId).collect { profile ->
+                    if (profile != null) {
+                        _currentUser.value = profile
+                    }
+                    _isInitialProfileLoaded.value = true
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "User profile stream error", e)
+                _isInitialProfileLoaded.value = true
+            }
+        }
+
+        // 3. Observe private info stream
+        viewModelScope.launch {
+            try {
+                userRepository.getPrivateInfoStream(currentUserId).collect { info ->
+                    _privateInfo.value = info
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Private info stream error", e)
+            }
+        }
+
+        // 4. Observe mood history stream
+        viewModelScope.launch {
+            try {
+                userRepository.getMoodHistoryStream(currentUserId).collect { history ->
+                    _moodHistory.value = history
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Mood history stream error", e)
+            }
+        }
+
+        // 5. Observe admin status & moderation reports
+        viewModelScope.launch {
+            try {
+                moderationRepository.getAdminStatusStream(currentUserId).collect { adminFlag ->
+                    _isAdmin.value = adminFlag
+                    if (adminFlag) {
+                        observeAdminReports()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Admin status stream error", e)
+            }
+        }
+
+        // 6. Observe live online community users
+        viewModelScope.launch {
+            try {
+                presenceRepository.getOnlineUsersStream().collect { onlineList ->
+                    _onlineUsers.value = onlineList
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Online users stream error", e)
+            }
+        }
+
+        // 7. Observe community posts
+        viewModelScope.launch {
+            try {
+                postRepository.getPostsStream().collect { postList ->
+                    _posts.value = postList
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Posts stream error", e)
+            }
+        }
+
+        // 8. Observe Lost & Found items
+        viewModelScope.launch {
+            try {
+                lostFoundRepository.getItemsStream().collect { items ->
+                    _lostFoundItems.value = items
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Lost & Found stream error", e)
+            }
+        }
+
+        // 9. Observe Help requests
+        viewModelScope.launch {
+            try {
+                helpRepository.getRequestsStream().collect { reqs ->
+                    _helpRequests.value = reqs
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Help requests stream error", e)
+            }
+        }
+
+        // 10. Observe Mutual Aid Campaigns
+        viewModelScope.launch {
+            try {
+                campaignRepository.getCampaignsStream().collect { list ->
+                    _campaigns.value = list
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Campaigns stream error", e)
+            }
+        }
+
+        // 11. Observe Study Resources
+        viewModelScope.launch {
+            try {
+                studyRepository.getResourcesStream().collect { list ->
+                    _studyResources.value = list
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Study resources stream error", e)
+            }
+        }
+
+        // 12. Observe Success Stories
+        viewModelScope.launch {
+            try {
+                storyRepository.getStoriesStream().collect { list ->
+                    _stories.value = list
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Stories stream error", e)
+            }
+        }
+
+        // 13. Observe Campus Food Shops & User Orders
+        viewModelScope.launch {
+            try {
+                foodRepository.getFoodShopsStream().collect { shops ->
+                    _foodShops.value = shops
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Food shops stream error", e)
+            }
+        }
+
+        viewModelScope.launch {
+            try {
+                foodRepository.getUserOrdersStream(currentUserId).collect { orders ->
+                    _userOrders.value = orders
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Food orders stream error", e)
+            }
+        }
+
+        // 14. Observe SOS Emergency Contacts config
+        viewModelScope.launch {
+            try {
+                emergencyRepository.getEmergencyContactsStream().collect { config ->
+                    _emergencyContacts.value = config
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Emergency contacts stream error", e)
+            }
         }
     }
 
+    private fun observeAdminReports() {
+        viewModelScope.launch {
+            try {
+                moderationRepository.getReportsStream().collect { list ->
+                    _reports.value = list
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Moderation reports stream error", e)
+            }
+        }
+    }
+
+    fun observeCommentsForPost(postId: String) {
+        if (postId.isBlank() || _commentsByPost.value.containsKey(postId)) return
+        viewModelScope.launch {
+            try {
+                postRepository.getCommentsStream(postId).collect { commentList ->
+                    _commentsByPost.value = _commentsByPost.value + (postId to commentList)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Comments stream error for $postId", e)
+            }
+        }
+    }
+
+    fun observeOffersForHelpRequest(requestId: String) {
+        if (requestId.isBlank() || _offersByRequest.value.containsKey(requestId)) return
+        viewModelScope.launch {
+            try {
+                helpRepository.getOffersStream(requestId).collect { offerList ->
+                    _offersByRequest.value = _offersByRequest.value + (requestId to offerList)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.cause is CancellationException) throw e.cause as CancellationException
+                Log.e("AwaazVM", "Offers stream error for $requestId", e)
+            }
+        }
+    }
+
+    // Navigation
     fun navigateTo(destination: AwaazDestination) {
+        if (destination == AwaazDestination.PROFILE) {
+            _inspectedProfileId.value = currentUserId
+            _inspectedProfile.value = _currentUser.value
+        }
         if (_currentDestination.value != destination) {
             _navigationBackStack.value = _navigationBackStack.value + _currentDestination.value
             _currentDestination.value = destination
@@ -125,12 +480,30 @@ class AwaazViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openStudentProfile(studentId: String) {
         _inspectedProfileId.value = studentId
-        navigateTo(AwaazDestination.PROFILE)
+        if (studentId == currentUserId) {
+            _inspectedProfile.value = _currentUser.value
+        } else {
+            viewModelScope.launch {
+                try {
+                    userRepository.getUserProfileStream(studentId).collect { prof ->
+                        if (_inspectedProfileId.value == studentId) {
+                            _inspectedProfile.value = prof
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+        if (_currentDestination.value != AwaazDestination.PROFILE) {
+            _navigationBackStack.value = _navigationBackStack.value + _currentDestination.value
+            _currentDestination.value = AwaazDestination.PROFILE
+        }
     }
 
     fun triggerGetHelpNow() {
-        _openCreateHelpDialogOnArrival.value = true
-        navigateTo(AwaazDestination.HELP)
+        navigateTo(AwaazDestination.SOS)
     }
 
     fun consumeCreateHelpTrigger() {
@@ -146,7 +519,7 @@ class AwaazViewModel(application: Application) : AndroidViewModel(application) {
         _openCreateLostFoundDialogOnArrival.value = false
     }
 
-    fun openCommunityPostDetail(postId: Long) {
+    fun openCommunityPostDetail(postId: String) {
         _selectedPostIdFromHome.value = postId
         navigateTo(AwaazDestination.COMMUNITY)
     }
@@ -163,84 +536,219 @@ class AwaazViewModel(application: Application) : AndroidViewModel(application) {
         _feedbackMessage.value = null
     }
 
-    private fun getActiveUser(): StudentProfileEntity {
-        return currentUser.value ?: StudentProfileEntity(
-            id = CURRENT_USER_ID,
-            name = "Zainab Tariq",
-            department = "Computer Science",
-            semester = "Semester 6",
-            bio = "Peer mentor, open-source study note curator, and organizer at the Campus Mutual Aid Collective.",
-            avatarColorHex = 0xFFAC4B28,
-            email = "zainab.tariq@university.edu",
-            rollNumber = "CS-2023-084"
-        )
-    }
+    fun hasPlayedWelcomeSound(): Boolean = userRepository.hasPlayedWelcomeSound()
 
-    // Profile Update
-    fun updateCurrentUserProfile(
-        name: String,
-        department: String,
-        semester: String,
-        bio: String,
-        email: String,
-        rollNumber: String,
-        avatarUri: String?
-    ) {
+    fun markWelcomeSoundPlayed() = userRepository.markWelcomeSoundPlayed()
+
+    fun updateOnlinePresence(online: Boolean) {
+        val showOnlinePref = _currentUser.value?.showOnline ?: true
         viewModelScope.launch {
-            val existing = getActiveUser()
-            repository.updateProfile(
-                existing.copy(
-                    name = name.trim(),
-                    department = department.trim(),
-                    semester = semester.trim(),
-                    bio = bio.trim(),
-                    email = email.trim(),
-                    rollNumber = rollNumber.trim(),
-                    avatarUri = avatarUri
-                )
-            )
-            showFeedback("Profile updated and saved locally.")
+            presenceRepository.setOnlineStatus(currentUserId, online, showOnlinePref)
         }
     }
 
-    // Community Actions
-    fun createCommunityPost(category: String, title: String, content: String, imageUri: String?) {
+    private fun getActiveUser(): UserProfile {
+        return _currentUser.value ?: UserProfile(
+            uid = currentUserId,
+            name = Firebase.auth.currentUser?.displayName ?: "Student",
+            photoUrl = Firebase.auth.currentUser?.photoUrl?.toString().orEmpty(),
+            onboardingDone = true
+        )
+    }
+
+    fun completeOnboarding(
+        name: String,
+        gender: String,
+        department: String,
+        semester: String
+    ) {
         viewModelScope.launch {
-            repository.createPost(
+            userRepository.completeOnboarding(
+                uid = currentUserId,
+                name = name,
+                gender = gender,
+                department = department,
+                semester = semester
+            ).onSuccess {
+                _currentUser.value = getActiveUser().copy(
+                    name = name,
+                    gender = gender,
+                    department = department,
+                    semester = semester,
+                    onboardingDone = true
+                )
+                showFeedback("Welcome to AWAAZ, ${name.split(" ").firstOrNull() ?: name}!")
+            }.onFailure {
+                showFeedback("Could not save onboarding profile. Check your connection.")
+            }
+        }
+    }
+
+    fun recordMoodCheckIn(mood: String) {
+        viewModelScope.launch {
+            userRepository.recordMoodCheckIn(currentUserId, mood).onSuccess {
+                showFeedback("Daily mood check-in saved ($mood).")
+            }.onFailure {
+                showFeedback("Could not sync mood check-in right now.")
+            }
+        }
+    }
+
+    fun saveFullUserProfile(
+        updatedProfile: UserProfile,
+        updatedPrivateInfo: UserPrivateInfo,
+        rawPickedAvatarUri: String?
+    ) {
+        viewModelScope.launch {
+            val persistentAvatar = if (!rawPickedAvatarUri.isNullOrBlank()) {
+                copyUriToInternalStorage(appContext, rawPickedAvatarUri, "avatar_$currentUserId")
+                    ?: updatedProfile.photoUrl
+            } else {
+                updatedProfile.photoUrl
+            }
+            val finalProfile = updatedProfile.copy(
+                uid = currentUserId,
+                photoUrl = persistentAvatar,
+                onboardingDone = true
+            )
+            userRepository.updateUserProfile(currentUserId, finalProfile).onSuccess {
+                _currentUser.value = finalProfile
+                userRepository.updatePrivateInfo(
+                    currentUserId,
+                    updatedPrivateInfo.copy(uid = currentUserId)
+                )
+                showFeedback("Profile updated and synced.")
+            }.onFailure {
+                showFeedback("Failed to save profile changes.")
+            }
+        }
+    }
+
+    // Community Actions (with Profanity Filter & UGC Moderation)
+    fun createCommunityPost(
+        category: String,
+        title: String,
+        content: String,
+        rawImageUri: String?
+    ) {
+        if (ProfanityFilter.containsProfanity(title, content)) {
+            showFeedback("Please keep AWAAZ respectful. Offensive language is not allowed.")
+            return
+        }
+        viewModelScope.launch {
+            val persistedImage = copyUriToInternalStorage(appContext, rawImageUri, "post_$currentUserId")
+            postRepository.createPost(
                 author = getActiveUser(),
                 category = category,
-                title = title.trim(),
-                content = content.trim(),
-                imageUri = imageUri
-            )
-            showFeedback("Post published to Student Community.")
+                title = title,
+                content = content,
+                imageUri = persistedImage
+            ).onSuccess {
+                showFeedback("Post published to Community.")
+            }.onFailure {
+                showFeedback("Could not publish post. Please try again.")
+            }
         }
     }
 
     fun toggleLikePost(post: CommunityPostEntity) {
         viewModelScope.launch {
-            repository.toggleLikePost(post)
+            postRepository.toggleLike(post, currentUserId)
         }
     }
 
-    fun addCommentToPost(postId: Long, content: String) {
+    fun addCommentToPost(postId: String, content: String) {
+        if (ProfanityFilter.containsProfanity(content)) {
+            showFeedback("Comment blocked by Community Guidelines filter.")
+            return
+        }
         viewModelScope.launch {
-            repository.addComment(postId, getActiveUser(), content.trim())
-            showFeedback("Comment added.")
+            postRepository.addComment(postId, getActiveUser(), content).onSuccess {
+                showFeedback("Comment posted.")
+            }.onFailure {
+                showFeedback("Could not post comment.")
+            }
         }
     }
 
-    fun deletePost(postId: Long) {
+    fun deletePost(postId: String) {
         viewModelScope.launch {
-            repository.deletePost(postId)
-            showFeedback("Post deleted from local storage.")
+            postRepository.deletePost(postId).onSuccess {
+                showFeedback("Post deleted.")
+            }.onFailure {
+                showFeedback("Could not delete post.")
+            }
         }
     }
 
-    fun reportPost(post: CommunityPostEntity, reason: String) {
+    fun deleteComment(postId: String, commentId: String) {
         viewModelScope.launch {
-            repository.reportPost(post, reason)
-            showFeedback("Post flagged for moderation review ($reason).")
+            postRepository.deleteComment(postId, commentId).onSuccess {
+                showFeedback("Comment removed.")
+            }
+        }
+    }
+
+    fun reportContent(
+        targetType: String,
+        targetId: String,
+        parentPostId: String = "",
+        targetAuthorId: String,
+        targetSnippet: String,
+        reason: String
+    ) {
+        _hiddenTargetIds.value = _hiddenTargetIds.value + targetId
+        viewModelScope.launch {
+            moderationRepository.submitReport(
+                reporterId = currentUserId,
+                targetType = targetType,
+                targetId = targetId,
+                parentPostId = parentPostId,
+                targetAuthorId = targetAuthorId,
+                targetSnippet = targetSnippet,
+                reason = reason
+            ).onSuccess {
+                showFeedback("Reported for moderation and hidden from your feed.")
+            }.onFailure {
+                showFeedback("Content hidden from your feed.")
+            }
+        }
+    }
+
+    fun toggleBlockUser(targetUid: String, targetName: String) {
+        if (targetUid.isBlank() || targetUid == currentUserId) return
+        val currentBlocked = _currentUser.value?.blockedUids ?: emptyList()
+        val isUnblocking = currentBlocked.contains(targetUid)
+        viewModelScope.launch {
+            userRepository.toggleBlockUser(currentUserId, targetUid, currentBlocked).onSuccess {
+                showFeedback(
+                    if (isUnblocking) "Unblocked $targetName."
+                    else "Blocked $targetName. Their content is now hidden."
+                )
+            }
+        }
+    }
+
+    // Admin Moderation Actions
+    fun adminDeleteReportedContent(report: ContentReport) {
+        viewModelScope.launch {
+            when (report.targetType) {
+                "POST" -> postRepository.deletePost(report.targetId)
+                "COMMENT" -> if (report.parentPostId.isNotBlank()) {
+                    postRepository.deleteComment(report.parentPostId, report.targetId)
+                }
+                "STORY" -> storyRepository.deleteStory(report.targetId)
+            }
+            moderationRepository.markReportReviewed(report.id)
+            showFeedback("Reported ${report.targetType.lowercase()} removed and report resolved.")
+        }
+    }
+
+    fun adminDismissReport(reportId: String) {
+        viewModelScope.launch {
+            moderationRepository.markReportReviewed(reportId).onSuccess {
+                showFeedback("Report marked as reviewed.")
+            }
         }
     }
 
@@ -252,38 +760,49 @@ class AwaazViewModel(application: Application) : AndroidViewModel(application) {
         category: String,
         dateString: String,
         location: String,
-        imageUri: String?,
+        rawImageUri: String?,
         contact: String
     ) {
+        if (ProfanityFilter.containsProfanity(title, description)) {
+            showFeedback("Please remove inappropriate language before posting.")
+            return
+        }
         viewModelScope.launch {
             val user = getActiveUser()
-            repository.createLostFoundItem(
+            val fallbackContact = _privateInfo.value?.email?.ifBlank { user.username }.orEmpty()
+            val persistedImg = copyUriToInternalStorage(appContext, rawImageUri, "lf_$currentUserId")
+            lostFoundRepository.createItem(
                 type = type,
-                title = title.trim(),
-                description = description.trim(),
+                title = title,
+                description = description,
                 category = category,
-                dateString = dateString.trim(),
-                location = location.trim(),
-                imageUri = imageUri,
+                dateString = dateString,
+                location = location,
+                imageUri = persistedImg,
                 reporter = user,
-                contact = contact.trim().ifBlank { user.email }
-            )
-            showFeedback("${if (type == "LOST") "Lost" else "Found"} item listing published.")
+                contact = contact.ifBlank { fallbackContact }
+            ).onSuccess {
+                showFeedback("${if (type == "LOST") "Lost" else "Found"} item listing published.")
+            }.onFailure {
+                showFeedback("Could not publish listing.")
+            }
         }
     }
 
     fun toggleLostFoundResolved(item: LostFoundItemEntity) {
         viewModelScope.launch {
-            val next = !item.isResolved
-            repository.markLostFoundResolved(item, next)
-            showFeedback(if (next) "Listing marked as Resolved." else "Listing reopened.")
+            val next = !item.resolved
+            lostFoundRepository.setResolved(item.id, next).onSuccess {
+                showFeedback(if (next) "Listing marked as Resolved." else "Listing reopened.")
+            }
         }
     }
 
-    fun deleteLostFoundListing(itemId: Long) {
+    fun deleteLostFoundListing(itemId: String) {
         viewModelScope.launch {
-            repository.deleteLostFoundItem(itemId)
-            showFeedback("Listing deleted.")
+            lostFoundRepository.deleteItem(itemId).onSuccess {
+                showFeedback("Listing deleted.")
+            }
         }
     }
 
@@ -294,15 +813,22 @@ class AwaazViewModel(application: Application) : AndroidViewModel(application) {
         situation: String,
         urgency: String
     ) {
+        if (ProfanityFilter.containsProfanity(title, situation)) {
+            showFeedback("Please keep help requests respectful.")
+            return
+        }
         viewModelScope.launch {
-            repository.createHelpRequest(
+            helpRepository.createRequest(
                 requester = getActiveUser(),
                 category = category,
-                title = title.trim(),
-                situation = situation.trim(),
+                title = title,
+                situation = situation,
                 urgency = urgency
-            )
-            showFeedback("Help request submitted (Simulated Offline Verification active).")
+            ).onSuccess {
+                showFeedback("Peer help request published.")
+            }.onFailure {
+                showFeedback("Could not submit help request.")
+            }
         }
     }
 
@@ -313,67 +839,73 @@ class AwaazViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         viewModelScope.launch {
             val user = getActiveUser()
-            repository.offerHelp(
+            val fallbackContact = _privateInfo.value?.email?.ifBlank { user.username }.orEmpty()
+            helpRepository.offerHelp(
                 request = request,
                 helper = user,
-                message = message.trim(),
-                contactInfo = contactInfo.trim().ifBlank { user.email }
-            )
-            showFeedback("Your offer of assistance was recorded locally.")
+                message = message,
+                contactInfo = contactInfo.ifBlank { fallbackContact }
+            ).onSuccess {
+                showFeedback("Your offer of assistance has been sent.")
+            }.onFailure {
+                showFeedback("Could not send offer.")
+            }
         }
     }
 
     fun changeHelpRequestStatus(request: HelpRequestEntity, newStatus: String) {
         viewModelScope.launch {
-            repository.updateHelpRequestStatus(request, newStatus)
-            showFeedback("Request status updated to '$newStatus' (Simulated Demo).")
+            helpRepository.updateStatus(request.id, newStatus).onSuccess {
+                showFeedback("Request status updated to '$newStatus'.")
+            }
         }
     }
 
-    fun deleteHelpRequest(requestId: Long) {
+    fun deleteHelpRequest(requestId: String) {
         viewModelScope.launch {
-            repository.deleteHelpRequest(requestId)
-            showFeedback("Help request removed.")
+            helpRepository.deleteRequest(requestId).onSuccess {
+                showFeedback("Help request removed.")
+            }
         }
     }
 
-    // Fundraising Actions
-    fun createFundraisingCampaign(
+    // Mutual Aid Campaigns (Play-compliant Peer Coordination Board)
+    fun createMutualAidCampaign(
         category: String,
         title: String,
         description: String,
         beneficiaryStory: String,
-        goalAmount: Double,
+        organizerContact: String,
         deadlineDate: String
     ) {
+        if (ProfanityFilter.containsProfanity(title, description, beneficiaryStory)) {
+            showFeedback("Please remove inappropriate language before creating a campaign.")
+            return
+        }
         viewModelScope.launch {
-            repository.createCampaign(
-                creator = getActiveUser(),
+            val user = getActiveUser()
+            val fallbackContact = _privateInfo.value?.email?.ifBlank { user.username }.orEmpty()
+            campaignRepository.createCampaign(
+                creator = user,
                 category = category,
-                title = title.trim(),
-                description = description.trim(),
-                beneficiaryStory = beneficiaryStory.trim(),
-                goalAmount = goalAmount,
-                deadlineDate = deadlineDate.trim().ifBlank { "30 Days Left" }
-            )
-            showFeedback("Demo campaign created with simulated verification badge.")
+                title = title,
+                description = description,
+                beneficiaryStory = beneficiaryStory,
+                organizerContact = organizerContact.ifBlank { fallbackContact },
+                deadlineDate = deadlineDate
+            ).onSuccess {
+                showFeedback("Mutual aid campaign published.")
+            }.onFailure {
+                showFeedback("Could not publish campaign.")
+            }
         }
     }
 
-    fun simulateCampaignContribution(
-        campaign: FundraisingCampaignEntity,
-        amount: Double,
-        note: String
-    ) {
+    fun deleteCampaign(campaignId: String) {
         viewModelScope.launch {
-            val user = getActiveUser()
-            repository.simulateContribution(
-                campaign = campaign,
-                contributorName = "${user.name} (Demo Pledge)",
-                amount = amount,
-                note = note.trim()
-            )
-            showFeedback("Simulated contribution of PKR ${amount.toInt()} added to campaign!")
+            campaignRepository.deleteCampaign(campaignId).onSuccess {
+                showFeedback("Campaign removed.")
+            }
         }
     }
 
@@ -391,55 +923,129 @@ class AwaazViewModel(application: Application) : AndroidViewModel(application) {
         sampleContentPreview: String
     ) {
         viewModelScope.launch {
-            repository.createStudyResource(
+            studyRepository.createResource(
                 uploader = getActiveUser(),
-                title = title.trim(),
-                description = description.trim(),
+                title = title,
+                description = description,
                 category = category,
                 department = department,
                 semester = semester,
-                subject = subject.trim(),
-                fileName = fileName.trim().ifBlank { "Study_Notes.pdf" },
+                subject = subject,
+                fileName = fileName.ifBlank { "Study_Notes.pdf" },
                 fileSizeLabel = fileSizeLabel,
                 fileUri = fileUri,
-                sampleContentPreview = sampleContentPreview.trim()
-                    .ifBlank { "Offline local document shared via AWAAZ Study Material Exchange." }
-            )
-            showFeedback("Study material added to local library.")
+                sampleContentPreview = sampleContentPreview.ifBlank {
+                    "Shared via AWAAZ Campus Study Exchange."
+                }
+            ).onSuccess {
+                showFeedback("Study material shared with the campus library.")
+            }.onFailure {
+                showFeedback("Could not upload study material.")
+            }
         }
     }
 
     fun toggleFavoriteResource(resource: StudyResourceEntity) {
         viewModelScope.launch {
-            repository.toggleFavoriteResource(resource)
-            val msg = if (!resource.isFavorite) "Saved to Favorites." else "Removed from Favorites."
-            showFeedback(msg)
+            val isCurrentlyFav = resource.favoritedByUids.contains(currentUserId)
+            studyRepository.toggleFavorite(resource, currentUserId).onSuccess {
+                showFeedback(if (!isCurrentlyFav) "Saved to Favorites." else "Removed from Favorites.")
+            }
         }
     }
 
     fun recordResourceOpenOrDownload(resource: StudyResourceEntity) {
         viewModelScope.launch {
-            repository.incrementResourceDownload(resource)
+            studyRepository.incrementDownloads(resource)
         }
     }
 
-    fun deleteStudyResource(resourceId: Long) {
+    fun deleteStudyResource(resourceId: String) {
         viewModelScope.launch {
-            repository.deleteStudyResource(resourceId)
-            showFeedback("Study resource deleted.")
+            studyRepository.deleteResource(resourceId).onSuccess {
+                showFeedback("Study resource deleted.")
+            }
         }
     }
 
-    fun markAnnouncementRead(announcement: AnnouncementEntity) {
+    // Stories & Food Hub Actions
+    fun shareSuccessStory(title: String, storyText: String, role: String) {
+        if (ProfanityFilter.containsProfanity(title, storyText)) {
+            showFeedback("Story blocked by Community Guidelines filter.")
+            return
+        }
         viewModelScope.launch {
-            repository.markAnnouncementRead(announcement)
+            storyRepository.postSuccessStory(
+                author = getActiveUser(),
+                authorRole = role,
+                title = title,
+                storyText = storyText
+            ).onSuccess {
+                showFeedback("Your AWAAZ success story is now live!")
+            }.onFailure {
+                showFeedback("Could not post story right now.")
+            }
         }
     }
 
-    fun resetAllDemoData() {
+    fun placeFoodOrderRequest(
+        shop: CampusFoodShop,
+        selectedItems: List<String>,
+        notes: String
+    ) {
         viewModelScope.launch {
-            repository.resetDemoData()
-            showFeedback("All local data reset to initial AWAAZ demo state.")
+            val user = getActiveUser()
+            foodRepository.placeOrderRequest(
+                uid = currentUserId,
+                userName = user.name,
+                shop = shop,
+                selectedItems = selectedItems,
+                notes = notes
+            ).onSuccess {
+                showFeedback("Order request saved for ${shop.name}.")
+            }.onFailure {
+                showFeedback("Could not save food order request.")
+            }
+        }
+    }
+
+    // User Data Export (JSON) & Account Deletion
+    fun buildUserDataExportJson(): String {
+        val user = getActiveUser()
+        val priv = _privateInfo.value
+        val root = JSONObject().apply {
+            put("uid", user.uid)
+            put("name", user.name)
+            put("username", user.username)
+            put("department", user.department)
+            put("semester", user.semester)
+            put("rollNumber", user.rollNumber)
+            put("bio", user.bio)
+            put("email", priv?.email ?: Firebase.auth.currentUser?.email.orEmpty())
+            put("phone", priv?.phone.orEmpty())
+            put("lastMood", user.lastMood)
+            put(
+                "postsCount",
+                _posts.value.count { it.authorId == currentUserId }
+            )
+            put(
+                "moodHistory",
+                JSONArray(_moodHistory.value.map { "${it.mood} (${it.note})" })
+            )
+        }
+        return root.toString(2)
+    }
+
+    fun deleteMyAccount(onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            userRepository.deleteAccountData(currentUserId)
+            try {
+                Firebase.auth.currentUser?.delete()?.await()
+            } catch (e: Exception) {
+                Log.w("AwaazVM", "Firebase Auth user delete fallback to signOut", e)
+                Firebase.auth.signOut()
+            }
+            onDeleted()
         }
     }
 }

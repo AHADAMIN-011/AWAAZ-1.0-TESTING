@@ -3,15 +3,12 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -35,7 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
@@ -43,7 +39,6 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.HeadsetMic
 import androidx.compose.material.icons.outlined.HealthAndSafety
@@ -66,13 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -83,25 +73,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.example.R
+import com.example.data.AwaazAssetConstants
 import com.example.ui.theme.AwaazBorderBrown
 import com.example.ui.theme.AwaazBrandBrown
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDeepChocolate
 import com.example.ui.theme.AwaazEspresso
-import com.example.ui.theme.AwaazEspressoMid
-import com.example.ui.theme.AwaazInputFill
 import com.example.ui.theme.AwaazIvorySurface
 import com.example.ui.theme.AwaazMahoganyBadge
 import com.example.ui.theme.AwaazMutedBrown
 import com.example.ui.theme.AwaazPeachSurface
-import com.example.ui.theme.AwaazSoftPeach
 import com.example.ui.theme.AwaazSubtleBorder
 import com.example.ui.theme.AwaazSuccessBg
 import com.example.ui.theme.AwaazSuccessGreen
-import com.example.ui.theme.AwaazTerracotta
-import com.example.ui.theme.AwaazTerracottaDark
 import com.example.ui.theme.AwaazTerracottaLight
 import com.example.ui.theme.AwaazVerifiedBlue
 import com.example.ui.theme.AwaazWarmSand
@@ -196,29 +182,131 @@ fun AwaazStaggeredReveal(
 }
 
 /**
- * Top Brand Bar matching the new AWAAZ reference design:
- * - Left: Deep crimson-mahogany speaker badge + AWAAZ bold wordmark + blue verified badge
- * - Right: "Hello, <Name>" + dynamic time-of-day greeting ("Good morning" / "Good afternoon" / "Good evening") + circular avatar
+ * Reusable circular avatar component used across Home header, Live Community bar,
+ * Community posts, comments, and Profile screen.
+ * - Shows the user's photo (Google photo URL or persistent internal file) in a circle.
+ * - If no photo is set or loading fails, falls back cleanly to the user's initials on [colorHex].
+ */
+@Composable
+fun AwaazUserAvatar(
+    name: String,
+    photoUrl: String?,
+    colorHex: Long = 0xFFAC4B28,
+    size: Dp = 44.dp,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val initials = remember(name) {
+        name.trim()
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercase() }
+            .ifEmpty { "ST" }
+    }
+    val bgColor = remember(colorHex) {
+        if (colorHex != 0L) Color(colorHex) else AwaazEspresso
+    }
+
+    Surface(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = CircleShape,
+        color = bgColor,
+        border = BorderStroke(1.5.dp, AwaazWarmSand),
+        shadowElevation = 2.dp
+    ) {
+        if (!photoUrl.isNullOrBlank()) {
+            SubcomposeAsyncImage(
+                model = photoUrl,
+                contentDescription = "$name profile avatar",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape),
+                loading = {
+                    AvatarInitialsBox(initials = initials, size = size)
+                },
+                error = {
+                    AvatarInitialsBox(initials = initials, size = size)
+                }
+            )
+        } else {
+            AvatarInitialsBox(initials = initials, size = size)
+        }
+    }
+}
+
+@Composable
+private fun AvatarInitialsBox(
+    initials: String,
+    size: Dp
+) {
+    val fontSizeSp = (size.value * 0.34f).coerceIn(11f, 24f).sp
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = initials,
+            fontFamily = OutfitFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = fontSizeSp,
+            color = Color.White
+        )
+    }
+}
+
+/**
+ * Legacy wrapper delegating to [AwaazUserAvatar].
+ */
+@Composable
+fun StudentAvatarBadge(
+    name: String,
+    colorHex: Long = 0xFF472016,
+    size: Dp = 40.dp,
+    photoUrl: String? = null,
+    onClick: (() -> Unit)? = null
+) {
+    AwaazUserAvatar(
+        name = name,
+        photoUrl = photoUrl,
+        colorHex = colorHex,
+        size = size,
+        onClick = onClick
+    )
+}
+
+/**
+ * Top Brand Bar matching the AWAAZ Home specification:
+ * - Left: Deep maroon rounded-square container with "hand support" icon + AWAAZ bold wordmark + blue verified badge
+ * - Right: "Hello, <First Name>" (or "Hello" if no name) + dynamic time-of-day greeting
+ *   (05:00-11:59 Good morning, 12:00-16:59 Good afternoon, 17:00-20:59 Good evening, 21:00-04:59 Good night)
+ *   + unified circular profile avatar
  */
 @Composable
 fun AwaazTopBrandBar(
-    unreadCount: Int,
-    onNotificationClick: () -> Unit,
     onProfileClick: () -> Unit,
-    userInitials: String,
-    userName: String = "Student",
+    userName: String,
     avatarUri: String? = null,
+    avatarColorHex: Long = 0xFFAC4B28,
     modifier: Modifier = Modifier
 ) {
     val firstName = remember(userName) {
-        userName.trim().split(" ").firstOrNull()?.ifBlank { "Student" } ?: "Student"
+        userName.trim().split(" ").firstOrNull().orEmpty().trim()
+    }
+    val greetingTitle = remember(firstName) {
+        if (firstName.isNotBlank()) "Hello, $firstName" else "Hello"
     }
     val timeGreeting = remember {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when {
-            hour < 12 -> "Good morning"
-            hour < 17 -> "Good afternoon"
-            else -> "Good evening"
+        when (hour) {
+            in 5..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            in 17..20 -> "Good evening"
+            else -> "Good night" // 21:00 to 04:59
         }
     }
 
@@ -229,7 +317,7 @@ fun AwaazTopBrandBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Crimson-Mahogany Speaker Emblem + AWAAZ + Blue Verified Seal
+        // Left: Maroon Rounded-Square Container with Hand Support Icon + AWAAZ + Blue Verified Badge
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -242,9 +330,9 @@ fun AwaazTopBrandBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = "AWAAZ Voice Logo",
-                        tint = Color.White,
+                        painter = painterResource(id = R.drawable.ic_awaaz_hands),
+                        contentDescription = "AWAAZ Hand Support Logo",
+                        tint = Color.Unspecified,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -271,7 +359,7 @@ fun AwaazTopBrandBar(
             }
         }
 
-        // Right: Greeting ("Hello, <Name>" + "Good morning") + Circular Profile Avatar
+        // Right: Greeting ("Hello, <First Name>" or "Hello" + time-of-day greeting) + Unified Profile Avatar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -281,62 +369,49 @@ fun AwaazTopBrandBar(
         ) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = "Hello, $firstName",
+                    text = greetingTitle,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.5.sp
                     ),
-                    color = AwaazDeepChocolate
+                    color = AwaazDeepChocolate,
+                    modifier = Modifier.testTag("top_greeting_name")
                 )
                 Text(
                     text = timeGreeting,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 12.sp
                     ),
-                    color = AwaazMutedBrown
+                    color = AwaazMutedBrown,
+                    modifier = Modifier.testTag("top_greeting_time")
                 )
             }
 
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                color = AwaazWarmSand,
-                border = BorderStroke(1.8.dp, AwaazIvorySurface),
-                shadowElevation = 2.dp
-            ) {
-                if (!avatarUri.isNullOrBlank()) {
-                    AsyncImage(
-                        model = avatarUri,
-                        contentDescription = "Student Profile Avatar",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.awaaz_avatar_default),
-                        contentDescription = "Student Profile Avatar",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                    )
-                }
-            }
+            AwaazUserAvatar(
+                name = userName,
+                photoUrl = avatarUri,
+                colorHex = avatarColorHex,
+                size = 48.dp
+            )
         }
     }
 }
 
 /**
- * Deep Mahogany Hero Banner ("You are not alone" / "You're safe here. Talk to someone now." / "Talk Now")
- * matching the uploaded AWAAZ reference design.
+ * Deep Mahogany Hero Banner ("You are not alone" / "You're safe here. Talk to someone now." / "Talk Now"):
+ * - Selects the student portrait based on [userGender] from UserRepository via [AwaazAssetConstants]
+ * - "Talk Now" takes the user straight to the SOS screen (`AwaazDestination.SOS`)
  */
 @Composable
 fun AwaazSupportHeroBanner(
     onTalkNowClick: () -> Unit,
+    userGender: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val heroDrawableRes = remember(userGender) {
+        AwaazAssetConstants.resolveHeroBannerDrawable(userGender)
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -361,9 +436,8 @@ fun AwaazSupportHeroBanner(
                     )
                 )
         ) {
-            // Right-side smiling student portrait seamlessly blended into the mahogany card
             Image(
-                painter = painterResource(id = R.drawable.awaaz_hero_student),
+                painter = painterResource(id = heroDrawableRes),
                 contentDescription = "Student support portrait",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -372,7 +446,6 @@ fun AwaazSupportHeroBanner(
                     .fillMaxHeight()
             )
 
-            // Soft left-to-right gradient blend so the portrait edge merges smoothly
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -391,7 +464,6 @@ fun AwaazSupportHeroBanner(
                     )
             )
 
-            // Left Content: "You are not alone", subtitle, and "Talk Now" cream pill button
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -455,10 +527,12 @@ fun AwaazSupportHeroBanner(
 }
 
 /**
- * Bottom Navigation Bar matching the new AWAAZ reference image:
- * - Warm cream rounded top surface
- * - 4 standard tab icons (Home, Lost & Found, Community, Profile)
- * - Prominent elevated circular center SOS / Help button with shield-plus icon
+ * Bottom Navigation Bar (5 items matching the AWAAZ reference design):
+ * 1. Home
+ * 2. Lost & Found
+ * 3. SOS (large raised circular center button in dark brown/terracotta)
+ * 4. Community
+ * 5. Profile
  */
 @Composable
 fun AwaazBottomNavigationBar(
@@ -467,9 +541,9 @@ fun AwaazBottomNavigationBar(
     modifier: Modifier = Modifier
 ) {
     val activeTab = when (currentDestination) {
+        AwaazDestination.HELP,
         AwaazDestination.FUNDRAISING,
-        AwaazDestination.STUDY_MATERIALS,
-        AwaazDestination.PROFILE -> AwaazDestination.MORE
+        AwaazDestination.STUDY_MATERIALS -> AwaazDestination.HOME
         else -> currentDestination
     }
 
@@ -478,7 +552,6 @@ fun AwaazBottomNavigationBar(
             .fillMaxWidth()
             .background(Color.Transparent)
     ) {
-        // Rounded top navigation surface
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -518,7 +591,7 @@ fun AwaazBottomNavigationBar(
                     modifier = Modifier.weight(1f)
                 )
 
-                // Center Spacer for Elevated SOS / Help Button
+                // 3. Center Spacer for Elevated SOS Button
                 Spacer(modifier = Modifier.width(72.dp))
 
                 // 4. Community
@@ -535,20 +608,20 @@ fun AwaazBottomNavigationBar(
                 // 5. Profile
                 BottomNavTabItem(
                     label = "Profile",
-                    selected = activeTab == AwaazDestination.MORE,
+                    selected = activeTab == AwaazDestination.PROFILE,
                     selectedIcon = Icons.Filled.Person,
                     unselectedIcon = Icons.Outlined.PersonOutline,
-                    testTag = "nav_tab_more",
-                    onClick = { onNavigate(AwaazDestination.MORE) },
+                    testTag = "nav_tab_profile",
+                    onClick = { onNavigate(AwaazDestination.PROFILE) },
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Center Elevated Circular SOS / Help Action Button
-        val isHelpSelected = activeTab == AwaazDestination.HELP
+        // Center Elevated Circular SOS Button
+        val isSosSelected = activeTab == AwaazDestination.SOS
         val sosScale by animateFloatAsState(
-            targetValue = if (isHelpSelected) 1.07f else 1f,
+            targetValue = if (isSosSelected) 1.07f else 1f,
             animationSpec = spring(
                 dampingRatio = Spring.DampingRatioMediumBouncy,
                 stiffness = Spring.StiffnessMedium
@@ -566,10 +639,10 @@ fun AwaazBottomNavigationBar(
                     scaleY = sosScale
                 }
                 .shadow(elevation = 10.dp, shape = CircleShape)
-                .awaazBounceClick { onNavigate(AwaazDestination.HELP) }
-                .testTag("nav_tab_help"),
+                .awaazBounceClick { onNavigate(AwaazDestination.SOS) }
+                .testTag("nav_tab_sos"),
             shape = CircleShape,
-            color = if (isHelpSelected) AwaazMahoganyBadge else AwaazEspresso,
+            color = if (isSosSelected) AwaazMahoganyBadge else AwaazEspresso,
             border = BorderStroke(3.5.dp, AwaazCreamBg)
         ) {
             Column(
@@ -579,7 +652,7 @@ fun AwaazBottomNavigationBar(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.HealthAndSafety,
-                    contentDescription = "SOS Help & Assistance",
+                    contentDescription = "SOS Emergency & Support Contacts",
                     tint = Color.White,
                     modifier = Modifier.size(23.dp)
                 )
@@ -798,37 +871,6 @@ fun AwaazStatusBadge(
 }
 
 @Composable
-fun AwaazSimulatedDemoNotice(
-    text: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = AwaazPeachSurface,
-        border = BorderStroke(1.dp, AwaazSoftPeach)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Explore,
-                contentDescription = null,
-                tint = AwaazEspresso,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = AwaazDeepChocolate
-            )
-        }
-    }
-}
-
-@Composable
 fun AwaazEmptyState(
     icon: ImageVector,
     title: String,
@@ -876,39 +918,6 @@ fun AwaazEmptyState(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = AwaazMutedBrown
-            )
-        }
-    }
-}
-
-@Composable
-fun StudentAvatarBadge(
-    name: String,
-    colorHex: Long = 0xFF472016,
-    size: Dp = 40.dp,
-    onClick: (() -> Unit)? = null
-) {
-    val initials = name.split(" ")
-        .filter { it.isNotBlank() }
-        .take(2)
-        .joinToString("") { it.first().uppercase() }
-        .ifEmpty { "ST" }
-
-    Surface(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = CircleShape,
-        color = AwaazPeachSurface,
-        border = BorderStroke(1.2.dp, AwaazEspresso)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = initials,
-                style = MaterialTheme.typography.labelLarge,
-                color = AwaazEspresso,
-                fontWeight = FontWeight.Bold
             )
         }
     }

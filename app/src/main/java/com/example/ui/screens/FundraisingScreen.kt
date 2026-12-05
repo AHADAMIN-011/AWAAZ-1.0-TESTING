@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -18,12 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -32,9 +35,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -47,29 +48,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.data.CampaignContributionEntity
 import com.example.data.FundraisingCampaignEntity
 import com.example.ui.components.AwaazCategoryChip
 import com.example.ui.components.AwaazEmptyState
 import com.example.ui.components.AwaazPillSearchBar
-import com.example.ui.components.AwaazSimulatedDemoNotice
-import com.example.ui.components.formatRelativeTime
+import com.example.ui.components.AwaazStaggeredReveal
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDangerRed
 import com.example.ui.theme.AwaazDeepChocolate
+import com.example.ui.theme.AwaazEspresso
 import com.example.ui.theme.AwaazIvorySurface
 import com.example.ui.theme.AwaazMutedBrown
 import com.example.ui.theme.AwaazPeachSurface
 import com.example.ui.theme.AwaazSoftPeach
 import com.example.ui.theme.AwaazSubtleBorder
-import com.example.ui.theme.AwaazSuccessBg
-import com.example.ui.theme.AwaazSuccessGreen
 import com.example.ui.theme.AwaazTerracotta
 import com.example.ui.theme.AwaazWarmSand
 
@@ -81,22 +77,38 @@ val FUNDRAISING_CATEGORIES = listOf(
     "Community initiatives"
 )
 
+/**
+ * Play-Store-Compliant Campus Mutual Aid & Fundraising Coordination Board.
+ * No in-app financial payments or simulated transactions are processed; students publish
+ * peer-support coordination notices with direct organizer contact info.
+ */
 @Composable
 fun FundraisingScreen(
+    currentUserId: String,
     campaigns: List<FundraisingCampaignEntity>,
-    contributions: List<CampaignContributionEntity>,
-    onCreateCampaign: (String, String, String, String, Double, String) -> Unit,
-    onSimulateContribution: (FundraisingCampaignEntity, Double, String) -> Unit,
+    onCreateCampaign: (category: String, title: String, description: String, story: String, organizerContact: String, deadline: String) -> Unit,
+    onDeleteCampaign: (String) -> Unit,
+    onFeedback: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
-    var inspectedCampaignId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var contributeTargetCampaignId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var inspectedCampaignId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun copyContact(contact: String) {
+        try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Organizer Contact", contact))
+            onFeedback("Copied organizer contact: $contact")
+        } catch (_: Exception) {
+            onFeedback("Organizer contact: $contact")
+        }
+    }
 
     val filteredCampaigns = campaigns.filter { camp ->
         val matchesCategory = selectedCategory == "All" || camp.category.equals(selectedCategory, ignoreCase = true)
@@ -109,7 +121,6 @@ fun FundraisingScreen(
     }
 
     val inspectedCampaign = campaigns.firstOrNull { it.id == inspectedCampaignId }
-    val contributeTargetCampaign = campaigns.firstOrNull { it.id == contributeTargetCampaignId }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -129,7 +140,7 @@ fun FundraisingScreen(
                 ) {
                     Icon(imageVector = Icons.Default.Add, contentDescription = null)
                     Text(
-                        text = "Start Campaign",
+                        text = "Post Mutual Aid",
                         style = MaterialTheme.typography.labelLarge,
                         color = AwaazIvorySurface
                     )
@@ -142,12 +153,12 @@ fun FundraisingScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .testTag("fundraising_campaigns_list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 0) {
-                    Column {
+                AwaazStaggeredReveal(index = 0) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onBack) {
                                 Icon(
@@ -157,16 +168,41 @@ fun FundraisingScreen(
                                 )
                             }
                             Text(
-                                text = "Fundraising",
+                                text = "Mutual Aid & Causes",
                                 style = MaterialTheme.typography.displayMedium,
                                 color = AwaazDeepChocolate
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = AwaazPeachSurface,
+                            border = BorderStroke(1.dp, AwaazSoftPeach)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    tint = AwaazEspresso,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Peer Coordination Board: Connect directly with verified student organizers and university welfare representatives. AWAAZ does not process in-app payments.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AwaazDeepChocolate
+                                )
+                            }
+                        }
+
                         AwaazPillSearchBar(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholder = "Search campaigns...",
+                            placeholder = "Search mutual aid campaigns...",
                             testTag = "fundraising_search_input"
                         )
                     }
@@ -174,7 +210,7 @@ fun FundraisingScreen(
             }
 
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 1) {
+                AwaazStaggeredReveal(index = 1) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(FUNDRAISING_CATEGORIES) { cat ->
                             AwaazCategoryChip(
@@ -189,21 +225,23 @@ fun FundraisingScreen(
 
             if (filteredCampaigns.isEmpty()) {
                 item {
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    AwaazStaggeredReveal(index = 2) {
                         AwaazEmptyState(
                             icon = Icons.Outlined.VolunteerActivism,
-                            title = "No campaigns yet",
-                            subtitle = "Tap Start Campaign to create a fundraising campaign."
+                            title = "No mutual aid campaigns yet",
+                            subtitle = "Tap 'Post Mutual Aid' to coordinate support for a campus cause."
                         )
                     }
                 }
             } else {
                 items(filteredCampaigns, key = { it.id }) { campaign ->
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
-                        FundraisingCampaignCard(
+                    AwaazStaggeredReveal(index = 2) {
+                        MutualAidCampaignCard(
+                            currentUserId = currentUserId,
                             campaign = campaign,
                             onOpenDetails = { inspectedCampaignId = campaign.id },
-                            onSimulateContributionClick = { contributeTargetCampaignId = campaign.id }
+                            onContactOrganizer = { copyContact(campaign.organizerContact) },
+                            onDeleteClick = { onDeleteCampaign(campaign.id) }
                         )
                     }
                 }
@@ -212,35 +250,18 @@ fun FundraisingScreen(
     }
 
     if (inspectedCampaign != null) {
-        val campaignContributions = contributions.filter { it.campaignId == inspectedCampaign.id }
         CampaignDetailDialog(
             campaign = inspectedCampaign,
-            contributions = campaignContributions,
             onDismiss = { inspectedCampaignId = null },
-            onContributeClick = {
-                val id = inspectedCampaign.id
-                inspectedCampaignId = null
-                contributeTargetCampaignId = id
-            }
-        )
-    }
-
-    if (contributeTargetCampaign != null) {
-        SimulateContributionDialog(
-            campaign = contributeTargetCampaign,
-            onDismiss = { contributeTargetCampaignId = null },
-            onConfirmDemoContribution = { amount, note ->
-                onSimulateContribution(contributeTargetCampaign, amount, note)
-                contributeTargetCampaignId = null
-            }
+            onCopyContact = { copyContact(inspectedCampaign.organizerContact) }
         )
     }
 
     if (showCreateDialog) {
         CreateCampaignDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { cat, title, desc, story, goal, deadline ->
-                onCreateCampaign(cat, title, desc, story, goal, deadline)
+            onCreate = { cat, title, desc, story, contact, deadline ->
+                onCreateCampaign(cat, title, desc, story, contact, deadline)
                 showCreateDialog = false
             }
         )
@@ -248,13 +269,14 @@ fun FundraisingScreen(
 }
 
 @Composable
-private fun FundraisingCampaignCard(
+private fun MutualAidCampaignCard(
+    currentUserId: String,
     campaign: FundraisingCampaignEntity,
     onOpenDetails: () -> Unit,
-    onSimulateContributionClick: () -> Unit
+    onContactOrganizer: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
-    val progress = (campaign.raisedAmount / campaign.goalAmount).toFloat().coerceIn(0f, 1f)
-    val percent = ((campaign.raisedAmount / campaign.goalAmount) * 100).toInt()
+    val isMine = campaign.creatorId == currentUserId
 
     Surface(
         modifier = Modifier
@@ -298,42 +320,59 @@ private fun FundraisingCampaignCard(
                 color = AwaazMutedBrown
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(50)),
-                color = AwaazTerracotta,
-                trackColor = AwaazWarmSand,
-                strokeCap = StrokeCap.Round
-            )
-
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = AwaazSubtleBorder)
             Spacer(modifier = Modifier.height(8.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "PKR ${campaign.raisedAmount.toInt()} / ${campaign.goalAmount.toInt()} ($percent%)",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = AwaazDeepChocolate
-                )
-                Button(
-                    onClick = onSimulateContributionClick,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("simulate_contribute_button_${campaign.id}")
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Contribute",
+                        text = "Organizer: ${campaign.creatorName}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = AwaazIvorySurface
+                        fontWeight = FontWeight.SemiBold,
+                        color = AwaazDeepChocolate
                     )
+                    if (campaign.organizerContact.isNotBlank()) {
+                        Text(
+                            text = campaign.organizerContact,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AwaazMutedBrown
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isMine) {
+                        IconButton(onClick = onDeleteClick) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Delete campaign",
+                                tint = AwaazDangerRed
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = onContactOrganizer,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Contact Organizer",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AwaazIvorySurface
+                        )
+                    }
                 }
             }
         }
@@ -343,12 +382,9 @@ private fun FundraisingCampaignCard(
 @Composable
 private fun CampaignDetailDialog(
     campaign: FundraisingCampaignEntity,
-    contributions: List<CampaignContributionEntity>,
     onDismiss: () -> Unit,
-    onContributeClick: () -> Unit
+    onCopyContact: () -> Unit
 ) {
-    val progress = (campaign.raisedAmount / campaign.goalAmount).toFloat().coerceIn(0f, 1f)
-
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = AwaazCreamBg,
@@ -372,28 +408,25 @@ private fun CampaignDetailDialog(
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    AwaazSimulatedDemoNotice(
-                        text = "Simulated Campaign Verification: Organized by ${campaign.creatorName} (${campaign.creatorDepartment})."
-                    )
-                }
-                item {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = AwaazTerracotta,
-                        trackColor = AwaazWarmSand,
-                        strokeCap = StrokeCap.Round
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "PKR ${campaign.raisedAmount.toInt()} raised of PKR ${campaign.goalAmount.toInt()} • ${campaign.supportersCount} supporters",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = AwaazDeepChocolate
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = AwaazWarmSand
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "Organized by ${campaign.creatorName} (${campaign.creatorDepartment})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = AwaazDeepChocolate
+                            )
+                            Text(
+                                text = "Contact: ${campaign.organizerContact.ifBlank { "Via campus representative" }}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AwaazTerracotta
+                            )
+                        }
+                    }
                 }
                 item {
                     Text(
@@ -410,7 +443,7 @@ private fun CampaignDetailDialog(
                 }
                 item {
                     Text(
-                        text = "Beneficiary & Impact Story",
+                        text = "Beneficiary & Coordination Details",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = AwaazDeepChocolate
@@ -421,64 +454,14 @@ private fun CampaignDetailDialog(
                         color = AwaazMutedBrown
                     )
                 }
-                item {
-                    Text(
-                        text = "Recent Simulated Demo Contributions (${contributions.size})",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = AwaazDeepChocolate
-                    )
-                }
-                if (contributions.isEmpty()) {
-                    item {
-                        Text(
-                            text = "No simulated contributions logged in this session yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AwaazMutedBrown
-                        )
-                    }
-                } else {
-                    items(contributions, key = { it.id }) { item ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = AwaazWarmSand
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = item.contributorName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AwaazDeepChocolate
-                                    )
-                                    Text(
-                                        text = "PKR ${item.amount.toInt()}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AwaazTerracotta
-                                    )
-                                }
-                                Text(
-                                    text = item.note,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AwaazMutedBrown
-                                )
-                            }
-                        }
-                    }
-                }
             }
         },
         confirmButton = {
             Button(
-                onClick = onContributeClick,
+                onClick = onCopyContact,
                 colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta)
             ) {
-                Text("Simulate Contribution", color = AwaazIvorySurface)
+                Text("Copy Organizer Contact", color = AwaazIvorySurface)
             }
         },
         dismissButton = {
@@ -490,117 +473,17 @@ private fun CampaignDetailDialog(
 }
 
 @Composable
-private fun SimulateContributionDialog(
-    campaign: FundraisingCampaignEntity,
-    onDismiss: () -> Unit,
-    onConfirmDemoContribution: (Double, String) -> Unit
-) {
-    val presetAmounts = listOf(500, 1000, 2500, 5000)
-    var amountInput by rememberSaveable { mutableStateOf("1000") }
-    var noteInput by rememberSaveable { mutableStateOf("") }
-    var errorMsg by rememberSaveable { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = AwaazCreamBg,
-        title = {
-            Text(
-                text = "Simulate Demo Contribution",
-                style = MaterialTheme.typography.titleLarge,
-                color = AwaazDeepChocolate
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AwaazSimulatedDemoNotice(
-                    text = "DEMO TRANSACTION ONLY: No real money or payment details are processed. This updates the campaign progress bar locally."
-                )
-                Text(
-                    text = campaign.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = AwaazDeepChocolate
-                )
-                Text(
-                    text = "Quick Select Demo Amount (PKR):",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AwaazMutedBrown
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(presetAmounts) { amt ->
-                        AwaazCategoryChip(
-                            label = "PKR $amt",
-                            selected = amountInput == amt.toString(),
-                            onClick = {
-                                amountInput = amt.toString()
-                                errorMsg = null
-                            }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = amountInput,
-                    onValueChange = { amountInput = it.filter { ch -> ch.isDigit() }; errorMsg = null },
-                    label = { Text("Simulated Amount (PKR) *") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("demo_contribution_amount_input")
-                )
-                OutlinedTextField(
-                    value = noteInput,
-                    onValueChange = { noteInput = it },
-                    label = { Text("Message of Encouragement (Optional)") },
-                    placeholder = { Text("e.g., Wishing you all the best this semester!") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (errorMsg != null) {
-                    Text(
-                        text = errorMsg!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AwaazDangerRed
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val parsed = amountInput.toDoubleOrNull()
-                    if (parsed == null || parsed <= 0.0) {
-                        errorMsg = "Please enter a valid positive demo amount."
-                    } else {
-                        onConfirmDemoContribution(parsed, noteInput)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta),
-                modifier = Modifier.testTag("confirm_demo_contribution_button")
-            ) {
-                Text("Confirm Demo Pledge", color = AwaazIvorySurface)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = AwaazDeepChocolate)
-            }
-        }
-    )
-}
-
-@Composable
 private fun CreateCampaignDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String, String, String, Double, String) -> Unit
+    onCreate: (String, String, String, String, String, String) -> Unit
 ) {
     val categories = FUNDRAISING_CATEGORIES.filter { it != "All" }
     var selectedCategory by rememberSaveable { mutableStateOf(categories.first()) }
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var story by rememberSaveable { mutableStateOf("") }
-    var goalInput by rememberSaveable { mutableStateOf("50000") }
-    var deadlineInput by rememberSaveable { mutableStateOf("21 Days Left") }
+    var organizerContact by rememberSaveable { mutableStateOf("") }
+    var deadlineInput by rememberSaveable { mutableStateOf("Ongoing") }
     var errorMsg by rememberSaveable { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -608,7 +491,7 @@ private fun CreateCampaignDialog(
         containerColor = AwaazCreamBg,
         title = {
             Text(
-                text = "Create Demo Fundraising Campaign",
+                text = "Post Mutual Aid Cause",
                 style = MaterialTheme.typography.titleLarge,
                 color = AwaazDeepChocolate
             )
@@ -616,13 +499,8 @@ private fun CreateCampaignDialog(
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
-                    AwaazSimulatedDemoNotice(
-                        text = "Campaign verification is simulated locally for this offline prototype."
-                    )
-                }
-                item {
                     Text(
-                        text = "Campaign Cause",
+                        text = "Cause Category",
                         style = MaterialTheme.typography.labelMedium,
                         color = AwaazDeepChocolate
                     )
@@ -650,14 +528,11 @@ private fun CreateCampaignDialog(
                 }
                 item {
                     OutlinedTextField(
-                        value = goalInput,
-                        onValueChange = { goalInput = it.filter { ch -> ch.isDigit() }; errorMsg = null },
-                        label = { Text("Fundraising Goal (PKR) *") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        value = organizerContact,
+                        onValueChange = { organizerContact = it; errorMsg = null },
+                        label = { Text("Organizer Contact (Email / Phone / Office) *") },
                         singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("campaign_goal_input")
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 item {
@@ -684,7 +559,7 @@ private fun CreateCampaignDialog(
                     OutlinedTextField(
                         value = story,
                         onValueChange = { story = it },
-                        label = { Text("Detailed Beneficiary / Community Story") },
+                        label = { Text("Detailed Story & How Peers Can Help") },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -703,17 +578,15 @@ private fun CreateCampaignDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val goal = goalInput.toDoubleOrNull()
                     when {
                         title.trim().length < 4 -> errorMsg = "Please enter a campaign title."
-                        goal == null || goal < 1000 -> errorMsg = "Please enter a goal amount of at least PKR 1,000."
                         description.trim().length < 8 -> errorMsg = "Please provide a campaign summary."
                         else -> onCreate(
                             selectedCategory,
                             title,
                             description,
                             story.ifBlank { description },
-                            goal,
+                            organizerContact,
                             deadlineInput
                         )
                     }
@@ -721,7 +594,7 @@ private fun CreateCampaignDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta),
                 modifier = Modifier.testTag("confirm_create_campaign_button")
             ) {
-                Text("Launch Campaign", color = AwaazIvorySurface)
+                Text("Publish Cause", color = AwaazIvorySurface)
             }
         },
         dismissButton = {

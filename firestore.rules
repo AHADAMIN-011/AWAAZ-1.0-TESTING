@@ -1,0 +1,660 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email == 'ahadking6969@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ========================================================================
+    // 1. ADMINS LOOKUP COLLECTION
+    // ========================================================================
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // ========================================================================
+    // 2. USERS PUBLIC PROFILE & PRESENCE (/users/{userId})
+    // ========================================================================
+    function isValidUserProfile(data, uid) {
+      return data.userId is string && data.userId == uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
+             data.gender is string && data.gender in ['female', 'male', 'unspecified'] &&
+             data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 600)) &&
+             (!('avatarColorHex' in data) || data.avatarColorHex is int) &&
+             data.onlineStatus is bool &&
+             data.showOnline is bool &&
+             data.showDepartment is bool &&
+             data.showProfile is bool &&
+             data.onboardingDone is bool &&
+             (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 30)) &&
+             (!('interests' in data) || (data.interests is list && data.interests.size() <= 15 && (data.interests.size() == 0 || data.interests[0] is string))) &&
+             (!('blockedUids' in data) || (data.blockedUids is list && data.blockedUids.size() <= 50 && (data.blockedUids.size() == 0 || data.blockedUids[0] is string))) &&
+             (!('lastMood' in data) || (data.lastMood is string && data.lastMood.size() <= 30)) &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (
+        request.auth.uid == userId || existing().showProfile == true || isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid || existing().onlineStatus == true
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['userId', 'name', 'gender', 'department', 'semester', 'onlineStatus', 'showOnline', 'showDepartment', 'showProfile', 'onboardingDone', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'username', 'gender', 'department', 'semester', 'bio', 'avatarUrl', 'avatarColorHex', 'onlineStatus', 'showOnline', 'showDepartment', 'showProfile', 'onboardingDone', 'preferredLanguage', 'interests', 'blockedUids', 'lastMood', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'username', 'gender', 'department', 'semester', 'bio', 'avatarUrl', 'avatarColorHex', 'onlineStatus', 'showOnline', 'showDepartment', 'showProfile', 'onboardingDone', 'preferredLanguage', 'interests', 'blockedUids', 'lastMood', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // ======================================================================
+      // 2a. USER PRIVATE PII (/users/{userId}/private/{docId})
+      // ======================================================================
+      function isValidUserPrivateInfo(data, uid) {
+        return data.userId is string && data.userId == uid &&
+               data.email is string && data.email.size() <= 160 &&
+               (!('rollNumber' in data) || (data.rollNumber is string && data.rollNumber.size() <= 40)) &&
+               (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+               (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80)) &&
+               (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 40)) &&
+               data.voiceEnabled is bool &&
+               data.notifyAnnouncements is bool &&
+               data.notifyReplies is bool &&
+               isValidTimestamp(data.updatedAt);
+      }
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(docId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'email', 'voiceEnabled', 'notifyAnnouncements', 'notifyReplies', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'rollNumber', 'phone', 'emergencyContactName', 'emergencyContactPhone', 'voiceEnabled', 'notifyAnnouncements', 'notifyReplies', 'updatedAt']) &&
+                         isValidUserPrivateInfo(incoming(), userId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(docId) &&
+                         isValidUserPrivateInfo(incoming(), userId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'rollNumber', 'phone', 'emergencyContactName', 'emergencyContactPhone', 'voiceEnabled', 'notifyAnnouncements', 'notifyReplies', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(docId) && request.auth.uid == userId;
+      }
+
+      // ======================================================================
+      // 2b. USER MOOD HISTORY (/users/{userId}/moods/{moodId})
+      // ======================================================================
+      function isValidMoodEntry(data, uid) {
+        return data.userId is string && data.userId == uid &&
+               data.mood is string && data.mood.size() >= 1 && data.mood.size() <= 30 &&
+               isValidTimestamp(data.createdAt);
+      }
+
+      match /moods/{moodId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(moodId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(moodId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll(['userId', 'mood', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'mood', 'createdAt']) &&
+                         isValidMoodEntry(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(moodId) && request.auth.uid == userId;
+      }
+    }
+
+    // ========================================================================
+    // 3. COMMUNITY POSTS & COMMENTS (/posts/{postId})
+    // ========================================================================
+    function isValidPost(data) {
+      return data.authorId is string && isValidId(data.authorId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 600)) &&
+             (!('authorColorHex' in data) || data.authorColorHex is int) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 2000 &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 600)) &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.likedByUids is list && data.likedByUids.size() <= 50 && (data.likedByUids.size() == 0 || data.likedByUids[0] is string) &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             data.visibility == 'CAMPUS' &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && existing().visibility == 'CAMPUS';
+      allow list: if isSignedIn() && (existing().visibility == 'CAMPUS' || existing().authorId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'category', 'title', 'content', 'likesCount', 'likedByUids', 'commentsCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorAvatarUrl', 'authorColorHex', 'category', 'title', 'content', 'imageUrl', 'likesCount', 'likedByUids', 'commentsCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'content', 'imageUrl', 'updatedAt'])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'likedByUids', 'commentsCount', 'updatedAt'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && (existing().authorId == request.auth.uid || isAdmin());
+
+      function isValidComment(data, parentPostId) {
+        return data.postId is string && data.postId == parentPostId &&
+               data.authorId is string && isValidId(data.authorId) &&
+               data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+               (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 600)) &&
+               (!('authorColorHex' in data) || data.authorColorHex is int) &&
+               data.content is string && data.content.size() >= 1 && data.content.size() <= 800 &&
+               data.visibility == 'CAMPUS' &&
+               isValidTimestamp(data.createdAt);
+      }
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId) && existing().visibility == 'CAMPUS';
+        allow list: if isSignedIn() && existing().visibility == 'CAMPUS';
+
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll(['postId', 'authorId', 'authorName', 'content', 'visibility', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'authorId', 'authorName', 'authorAvatarUrl', 'authorColorHex', 'content', 'visibility', 'createdAt']) &&
+                         isValidComment(incoming(), postId) &&
+                         exists(/databases/$(database)/documents/posts/$(postId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) && (existing().authorId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // ========================================================================
+    // 4. LOST & FOUND (/lostFound/{itemId})
+    // ========================================================================
+    function isValidLostFound(data) {
+      return data.reporterId is string && isValidId(data.reporterId) &&
+             data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80 &&
+             data.type is string && data.type in ['LOST', 'FOUND'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 1500 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.dateString is string && data.dateString.size() >= 1 && data.dateString.size() <= 60 &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 140 &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 600)) &&
+             data.contactInfo is string && data.contactInfo.size() >= 1 && data.contactInfo.size() <= 140 &&
+             data.resolved is bool &&
+             data.visibility == 'CAMPUS' &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /lostFound/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && existing().visibility == 'CAMPUS';
+      allow list: if isSignedIn() && (existing().visibility == 'CAMPUS' || existing().reporterId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().keys().hasAll(['reporterId', 'reporterName', 'type', 'title', 'description', 'category', 'dateString', 'location', 'contactInfo', 'resolved', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'reporterName', 'type', 'title', 'description', 'category', 'dateString', 'location', 'imageUrl', 'contactInfo', 'resolved', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidLostFound(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       isValidLostFound(incoming()) &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().reporterId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'title', 'description', 'location', 'contactInfo', 'updatedAt'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(itemId) && (existing().reporterId == request.auth.uid || isAdmin());
+    }
+
+    // ========================================================================
+    // 5. HELP REQUESTS & OFFERS (/helpRequests/{requestId})
+    // ========================================================================
+    function isValidHelpRequest(data) {
+      return data.requesterId is string && isValidId(data.requesterId) &&
+             data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 80 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.situation is string && data.situation.size() >= 1 && data.situation.size() <= 2000 &&
+             data.urgency is string && data.urgency.size() >= 1 && data.urgency.size() <= 40 &&
+             data.status is string && data.status in ['Open', 'Assistance Offered', 'Resolved'] &&
+             data.offersCount is int && data.offersCount >= 0 &&
+             data.visibility == 'CAMPUS' &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /helpRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && existing().visibility == 'CAMPUS';
+      allow list: if isSignedIn() && (existing().visibility == 'CAMPUS' || existing().requesterId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().requesterId == request.auth.uid &&
+                       incoming().keys().hasAll(['requesterId', 'requesterName', 'category', 'title', 'situation', 'urgency', 'status', 'offersCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['requesterId', 'requesterName', 'category', 'title', 'situation', 'urgency', 'status', 'offersCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidHelpRequest(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       isValidHelpRequest(incoming()) &&
+                       incoming().requesterId == existing().requesterId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().requesterId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         (existing().status != 'Resolved' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offersCount', 'updatedAt'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(requestId) && (existing().requesterId == request.auth.uid || isAdmin());
+
+      function isValidHelpOffer(data, parentRequestId) {
+        return data.requestId is string && data.requestId == parentRequestId &&
+               data.helperId is string && isValidId(data.helperId) &&
+               data.helperName is string && data.helperName.size() >= 1 && data.helperName.size() <= 80 &&
+               data.message is string && data.message.size() >= 1 && data.message.size() <= 800 &&
+               data.contactInfo is string && data.contactInfo.size() >= 1 && data.contactInfo.size() <= 140 &&
+               data.visibility == 'CAMPUS' &&
+               isValidTimestamp(data.createdAt);
+      }
+
+      match /offers/{offerId} {
+        allow get: if isSignedIn() && isValidId(requestId) && isValidId(offerId) && existing().visibility == 'CAMPUS';
+        allow list: if isSignedIn() && existing().visibility == 'CAMPUS';
+
+        allow create: if isSignedIn() &&
+                         isValidId(requestId) &&
+                         isValidId(offerId) &&
+                         incoming().helperId == request.auth.uid &&
+                         incoming().keys().hasAll(['requestId', 'helperId', 'helperName', 'message', 'contactInfo', 'visibility', 'createdAt']) &&
+                         incoming().keys().hasOnly(['requestId', 'helperId', 'helperName', 'message', 'contactInfo', 'visibility', 'createdAt']) &&
+                         isValidHelpOffer(incoming(), requestId) &&
+                         exists(/databases/$(database)/documents/helpRequests/$(requestId));
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(requestId) && isValidId(offerId) && (existing().helperId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // ========================================================================
+    // 6. MUTUAL AID COORDINATION CAMPAIGNS (/campaigns/{campaignId})
+    // ========================================================================
+    function isValidCampaign(data) {
+      return data.creatorId is string && isValidId(data.creatorId) &&
+             data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 1500 &&
+             data.beneficiaryStory is string && data.beneficiaryStory.size() >= 1 && data.beneficiaryStory.size() <= 2000 &&
+             data.organizerContact is string && data.organizerContact.size() >= 1 && data.organizerContact.size() <= 140 &&
+             data.deadlineDate is string && data.deadlineDate.size() >= 1 && data.deadlineDate.size() <= 60 &&
+             data.status is string && data.status in ['Active', 'Closed'] &&
+             data.visibility == 'CAMPUS' &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /campaigns/{campaignId} {
+      allow get: if isSignedIn() && isValidId(campaignId) && existing().visibility == 'CAMPUS';
+      allow list: if isSignedIn() && (existing().visibility == 'CAMPUS' || existing().creatorId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(campaignId) &&
+                       incoming().creatorId == request.auth.uid &&
+                       incoming().keys().hasAll(['creatorId', 'creatorName', 'category', 'title', 'description', 'beneficiaryStory', 'organizerContact', 'deadlineDate', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['creatorId', 'creatorName', 'category', 'title', 'description', 'beneficiaryStory', 'organizerContact', 'deadlineDate', 'status', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidCampaign(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(campaignId) &&
+                       isValidCampaign(incoming()) &&
+                       incoming().creatorId == existing().creatorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().creatorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'organizerContact', 'deadlineDate', 'updatedAt'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(campaignId) && (existing().creatorId == request.auth.uid || isAdmin());
+    }
+
+    // ========================================================================
+    // 7. STUDY RESOURCES (/studyResources/{resourceId})
+    // ========================================================================
+    function isValidStudyResource(data) {
+      return data.uploaderId is string && isValidId(data.uploaderId) &&
+             data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 1500 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 140 &&
+             data.fileSizeLabel is string && data.fileSizeLabel.size() >= 1 && data.fileSizeLabel.size() <= 40 &&
+             (!('fileUrl' in data) || (data.fileUrl is string && data.fileUrl.size() <= 600)) &&
+             data.previewText is string && data.previewText.size() >= 1 && data.previewText.size() <= 3000 &&
+             data.downloadsCount is int && data.downloadsCount >= 0 &&
+             data.visibility == 'CAMPUS' &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /studyResources/{resourceId} {
+      allow get: if isSignedIn() && isValidId(resourceId) && existing().visibility == 'CAMPUS';
+      allow list: if isSignedIn() && (existing().visibility == 'CAMPUS' || existing().uploaderId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(resourceId) &&
+                       incoming().uploaderId == request.auth.uid &&
+                       incoming().keys().hasAll(['uploaderId', 'uploaderName', 'title', 'description', 'category', 'department', 'semester', 'subject', 'fileName', 'fileSizeLabel', 'previewText', 'downloadsCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uploaderId', 'uploaderName', 'title', 'description', 'category', 'department', 'semester', 'subject', 'fileName', 'fileSizeLabel', 'fileUrl', 'previewText', 'downloadsCount', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidStudyResource(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(resourceId) &&
+                       isValidStudyResource(incoming()) &&
+                       incoming().uploaderId == existing().uploaderId &&
+                       incoming().createdAt == existing().createdAt && (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['downloadsCount', 'updatedAt']) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(resourceId) && (existing().uploaderId == request.auth.uid || isAdmin());
+    }
+
+    // ========================================================================
+    // 8. SUCCESS STORIES (/stories/{storyId})
+    // ========================================================================
+    function isValidStory(data) {
+      return data.authorId is string && isValidId(data.authorId) &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorRole is string && data.authorRole.size() >= 1 && data.authorRole.size() <= 100 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.storyText is string && data.storyText.size() >= 1 && data.storyText.size() <= 2000 &&
+             data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 60 &&
+             data.visibility == 'CAMPUS' &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /stories/{storyId} {
+      allow get: if isSignedIn() && isValidId(storyId) && existing().visibility == 'CAMPUS';
+      allow list: if isSignedIn() && (existing().visibility == 'CAMPUS' || existing().authorId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'authorRole', 'title', 'storyText', 'tag', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorRole', 'title', 'storyText', 'tag', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidStory(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(storyId) &&
+                       isValidStory(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'storyText', 'tag', 'updatedAt'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(storyId) && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // ========================================================================
+    // 9. ADMIN-MANAGED FOOD SHOPS (/foodShops/{shopId})
+    // ========================================================================
+    function isValidFoodShop(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+             data.locationLabel is string && data.locationLabel.size() >= 1 && data.locationLabel.size() <= 140 &&
+             data.phoneNumber is string && data.phoneNumber.size() >= 1 && data.phoneNumber.size() <= 40 &&
+             data.mapQuery is string && data.mapQuery.size() >= 1 && data.mapQuery.size() <= 200 &&
+             data.menuSummary is string && data.menuSummary.size() >= 1 && data.menuSummary.size() <= 1000 &&
+             data.visibility == 'CAMPUS' &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /foodShops/{shopId} {
+      allow get: if isSignedIn() && isValidId(shopId) && existing().visibility == 'CAMPUS';
+      allow list: if isSignedIn() && existing().visibility == 'CAMPUS';
+
+      allow create: if isAdmin() &&
+                       isValidId(shopId) &&
+                       incoming().keys().hasAll(['name', 'category', 'locationLabel', 'phoneNumber', 'mapQuery', 'menuSummary', 'visibility', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'category', 'locationLabel', 'phoneNumber', 'mapQuery', 'menuSummary', 'visibility', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidFoodShop(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(shopId) &&
+                       isValidFoodShop(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'locationLabel', 'phoneNumber', 'mapQuery', 'menuSummary', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(shopId);
+    }
+
+    // ========================================================================
+    // 10. STUDENT FOOD ORDERS (/orders/{orderId})
+    // ========================================================================
+    function isValidFoodOrder(data) {
+      return data.userId is string && isValidId(data.userId) &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+             data.shopId is string && isValidId(data.shopId) &&
+             data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100 &&
+             data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 600 &&
+             data.totalPricePkr is int && data.totalPricePkr >= 0 &&
+             data.deliveryNote is string && data.deliveryNote.size() >= 1 && data.deliveryNote.size() <= 240 &&
+             data.status is string && data.status in ['Placed', 'Confirmed', 'Completed', 'Cancelled'] &&
+             data.createdAt is timestamp &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'userName', 'shopId', 'shopName', 'itemsSummary', 'totalPricePkr', 'deliveryNote', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'userName', 'shopId', 'shopName', 'itemsSummary', 'totalPricePkr', 'deliveryNote', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidFoodOrder(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidFoodOrder(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'Placed' &&
+                          incoming().status == 'Cancelled' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                         isAdmin()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // ========================================================================
+    // 11. UGC MODERATION REPORTS (/reports/{reportId})
+    // ========================================================================
+    function isValidReport(data) {
+      return data.reporterId is string && isValidId(data.reporterId) &&
+             data.targetType is string && data.targetType in ['POST', 'COMMENT', 'STORY'] &&
+             data.targetId is string && isValidId(data.targetId) &&
+             data.targetAuthorId is string && data.targetAuthorId.size() <= 128 &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 500 &&
+             data.status is string && data.status in ['Pending', 'Reviewed'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterId == request.auth.uid || existing().status in ['Pending', 'Reviewed']);
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().status == 'Pending' &&
+                       incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'targetAuthorId', 'reason', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'targetAuthorId', 'reason', 'status', 'createdAt']) &&
+                       isValidReport(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().reporterId == existing().reporterId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // ========================================================================
+    // 12. ADMIN-MANAGED ANNOUNCEMENTS (/announcements/{announcementId})
+    // ========================================================================
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.visibility == 'CAMPUS' &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isSignedIn() && isValidId(announcementId) && existing().visibility == 'CAMPUS';
+      allow list: if isSignedIn() && existing().visibility == 'CAMPUS';
+
+      allow create: if isAdmin() &&
+                       isValidId(announcementId) &&
+                       incoming().keys().hasAll(['title', 'summary', 'category', 'visibility', 'createdAt']) &&
+                       incoming().keys().hasOnly(['title', 'summary', 'category', 'visibility', 'createdAt']) &&
+                       isValidAnnouncement(incoming());
+
+      allow update, delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // ========================================================================
+    // 13. APP CONFIG / SOS EMERGENCY CONTACTS (/appConfig/{configId})
+    // ========================================================================
+    function isValidEmergencyConfig(data) {
+      return data.facultyName is string && data.facultyName.size() >= 1 && data.facultyName.size() <= 100 &&
+             data.facultyRole is string && data.facultyRole.size() >= 1 && data.facultyRole.size() <= 100 &&
+             data.facultyPhone is string && data.facultyPhone.size() >= 1 && data.facultyPhone.size() <= 40 &&
+             data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100 &&
+             data.ownerRole is string && data.ownerRole.size() >= 1 && data.ownerRole.size() <= 100 &&
+             data.ownerPhone is string && data.ownerPhone.size() >= 1 && data.ownerPhone.size() <= 40 &&
+             data.rescueName is string && data.rescueName.size() >= 1 && data.rescueName.size() <= 100 &&
+             data.rescuePhone is string && data.rescuePhone.size() >= 1 && data.rescuePhone.size() <= 40 &&
+             data.policeName is string && data.policeName.size() >= 1 && data.policeName.size() <= 100 &&
+             data.policePhone is string && data.policePhone.size() >= 1 && data.policePhone.size() <= 40 &&
+             data.disclaimer is string && data.disclaimer.size() >= 1 && data.disclaimer.size() <= 600 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if false;
+
+      allow create, update: if isAdmin() &&
+                               isValidId(configId) &&
+                               incoming().keys().hasAll(['facultyName', 'facultyRole', 'facultyPhone', 'ownerName', 'ownerRole', 'ownerPhone', 'rescueName', 'rescuePhone', 'policeName', 'policePhone', 'disclaimer', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['facultyName', 'facultyRole', 'facultyPhone', 'ownerName', 'ownerRole', 'ownerPhone', 'rescueName', 'rescuePhone', 'policeName', 'policePhone', 'disclaimer', 'updatedAt']) &&
+                               isValidEmergencyConfig(incoming());
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+  }
+}

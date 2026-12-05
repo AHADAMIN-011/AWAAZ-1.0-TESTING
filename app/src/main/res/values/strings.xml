@@ -1,13 +1,39 @@
 <resources>
     <string name="app_name">Awaaz</string>
     <string name="brand_title">AWAAZ</string>
-    <string name="hero_headline">Your voice.\nYour community.</string>
-    <string name="hero_subheadline">Support starts with one small step.</string>
-    <string name="search_placeholder_home">Search for resources, events...</string>
+    <string name="hero_headline">You are not alone</string>
+    <string name="hero_subheadline">You\'re safe here.\nTalk to someone now.</string>
     <string name="nav_home">Home</string>
-    <string name="nav_community">Community</string>
     <string name="nav_lost_found">Lost &amp; Found</string>
-    <string name="nav_help">Help</string>
-    <string name="nav_more">More</string>
-    <string name="demo_offline_banner">Offline Demo Mode — Simulated verification &amp; local persistence</string>
+    <string name="nav_sos">SOS</string>
+    <string name="nav_community">Community</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Placeholders to fill with real university / admin contacts & hosted legal URLs -->
+    <string name="placeholder_faculty_name">University Student Counseling &amp; Faculty Desk</string>
+    <string name="placeholder_faculty_phone">PLACEHOLDER_FACULTY_PHONE</string>
+    <string name="placeholder_owner_name">AWAAZ Campus Support Coordinator</string>
+    <string name="placeholder_owner_phone">PLACEHOLDER_OWNER_PHONE</string>
+    <string name="placeholder_privacy_policy_url">https://PLACEHOLDER_PRIVACY_POLICY_URL</string>
+    <string name="placeholder_terms_url">https://PLACEHOLDER_TERMS_OF_SERVICE_URL</string>
+    <string name="placeholder_support_email">PLACEHOLDER_SUPPORT_EMAIL</string>
+
+    <!-- Sign-in / Welcome Screen -->
+    <string name="auth_logo_cd">AWAAZ Hand Support Emblem</string>
+    <string name="auth_verified_cd">Verified Campus Platform</string>
+    <string name="auth_headline">You are not alone.</string>
+    <string name="auth_subheadline">Your campus community, support and study space in one safe place.</string>
+    <string name="auth_continue_google">Continue with Google</string>
+    <string name="auth_continue_google_cd">Continue with Google</string>
+    <string name="auth_signing_in_cd">Signing in with Google</string>
+    <string name="auth_error_generic">Couldn\'t sign in. Check your connection and try again.</string>
+    <string name="auth_footer_prefix">By continuing, you agree to our </string>
+    <string name="auth_footer_terms">Terms</string>
+    <string name="auth_footer_and"> and </string>
+    <string name="auth_footer_privacy">Privacy Policy</string>
+    <string name="auth_footer_suffix">.</string>
+    <string name="auth_pill_peer_support">Peer Support</string>
+    <string name="auth_pill_study_notes">Study Notes</string>
+    <string name="auth_pill_lost_found">Lost &amp; Found</string>
+    <string name="auth_pill_emergency_sos">Emergency SOS</string>
 </resources>

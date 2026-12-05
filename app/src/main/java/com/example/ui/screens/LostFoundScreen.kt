@@ -55,11 +55,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.data.CURRENT_USER_ID
 import com.example.data.LostFoundItemEntity
 import com.example.ui.components.AwaazCategoryChip
 import com.example.ui.components.AwaazEmptyState
 import com.example.ui.components.AwaazPillSearchBar
+import com.example.ui.components.AwaazStaggeredReveal
 import com.example.ui.components.AwaazStatusBadge
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDangerRed
@@ -82,12 +82,13 @@ val LOST_FOUND_CATEGORIES = listOf(
 
 @Composable
 fun LostFoundScreen(
+    currentUserId: String,
     items: List<LostFoundItemEntity>,
     autoOpenCreateDialog: Boolean,
     onConsumeAutoOpenCreate: () -> Unit,
     onCreateItem: (String, String, String, String, String, String, String?, String) -> Unit,
     onToggleResolved: (LostFoundItemEntity) -> Unit,
-    onDeleteItem: (Long) -> Unit,
+    onDeleteItem: (String) -> Unit,
     onOpenStudentProfile: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -97,9 +98,9 @@ fun LostFoundScreen(
     var activeTabType by rememberSaveable { mutableStateOf("LOST") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
-    var inspectedItemId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var inspectedItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
-    var itemToDeleteId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var itemToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(autoOpenCreateDialog) {
         if (autoOpenCreateDialog) {
@@ -152,11 +153,11 @@ fun LostFoundScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .testTag("lost_found_list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 88.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 0) {
+                AwaazStaggeredReveal(index = 0) {
                     Column {
                         Text(
                             text = "Lost & Found",
@@ -203,7 +204,7 @@ fun LostFoundScreen(
             }
 
             item {
-                com.example.ui.components.AwaazStaggeredReveal(index = 1) {
+                AwaazStaggeredReveal(index = 1) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(LOST_FOUND_CATEGORIES) { category ->
                             AwaazCategoryChip(
@@ -218,7 +219,7 @@ fun LostFoundScreen(
 
             if (filteredItems.isEmpty()) {
                 item {
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    AwaazStaggeredReveal(index = 2) {
                         AwaazEmptyState(
                             icon = Icons.Outlined.Inventory2,
                             title = "No items listed",
@@ -228,7 +229,7 @@ fun LostFoundScreen(
                 }
             } else {
                 items(filteredItems, key = { it.id }) { item ->
-                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                    AwaazStaggeredReveal(index = 2) {
                         LostFoundItemCard(
                             item = item,
                             onClick = { inspectedItemId = item.id }
@@ -241,6 +242,7 @@ fun LostFoundScreen(
 
     if (inspectedItem != null) {
         LostFoundDetailDialog(
+            currentUserId = currentUserId,
             item = inspectedItem,
             onDismiss = { inspectedItemId = null },
             onToggleResolved = { onToggleResolved(inspectedItem) },
@@ -373,7 +375,7 @@ private fun LostFoundItemCard(
                     color = AwaazTerracotta,
                     fontWeight = FontWeight.SemiBold
                 )
-                if (item.isResolved) {
+                if (item.resolved) {
                     AwaazStatusBadge(status = "Resolved")
                 }
             }
@@ -417,13 +419,14 @@ private fun LostFoundItemCard(
 
 @Composable
 private fun LostFoundDetailDialog(
+    currentUserId: String,
     item: LostFoundItemEntity,
     onDismiss: () -> Unit,
     onToggleResolved: () -> Unit,
     onDelete: () -> Unit,
     onOpenReporterProfile: () -> Unit
 ) {
-    val isMine = item.reporterId == CURRENT_USER_ID
+    val isMine = item.reporterId == currentUserId
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -439,7 +442,7 @@ private fun LostFoundDetailDialog(
                     style = MaterialTheme.typography.labelMedium,
                     color = AwaazTerracotta
                 )
-                AwaazStatusBadge(status = if (item.isResolved) "Resolved" else item.type)
+                AwaazStatusBadge(status = if (item.resolved) "Resolved" else item.type)
             }
         },
         text = {
@@ -516,7 +519,7 @@ private fun LostFoundDetailDialog(
                         colors = ButtonDefaults.buttonColors(containerColor = AwaazTerracotta)
                     ) {
                         Text(
-                            text = if (item.isResolved) "Reopen" else "Mark Resolved",
+                            text = if (item.resolved) "Reopen" else "Mark Resolved",
                             color = AwaazIvorySurface
                         )
                     }
