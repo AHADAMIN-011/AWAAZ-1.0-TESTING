@@ -146,56 +146,66 @@ fun FundraisingScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = AwaazDeepChocolate
+                com.example.ui.components.AwaazStaggeredReveal(index = 0) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = AwaazDeepChocolate
+                                )
+                            }
+                            Text(
+                                text = "Fundraising",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = AwaazDeepChocolate
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AwaazPillSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = "Search campaigns...",
+                            testTag = "fundraising_search_input"
                         )
                     }
-                    Text(
-                        text = "Fundraising",
-                        style = MaterialTheme.typography.displayMedium,
-                        color = AwaazDeepChocolate
-                    )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                AwaazPillSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "Search campaigns...",
-                    testTag = "fundraising_search_input"
-                )
             }
 
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(FUNDRAISING_CATEGORIES) { cat ->
-                        AwaazCategoryChip(
-                            label = cat,
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat }
-                        )
+                com.example.ui.components.AwaazStaggeredReveal(index = 1) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(FUNDRAISING_CATEGORIES) { cat ->
+                            AwaazCategoryChip(
+                                label = cat,
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat }
+                            )
+                        }
                     }
                 }
             }
 
             if (filteredCampaigns.isEmpty()) {
                 item {
-                    AwaazEmptyState(
-                        icon = Icons.Outlined.VolunteerActivism,
-                        title = "No campaigns found",
-                        subtitle = "Try another filter or start a new campaign."
-                    )
+                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                        AwaazEmptyState(
+                            icon = Icons.Outlined.VolunteerActivism,
+                            title = "No campaigns yet",
+                            subtitle = "Tap Start Campaign to create a fundraising campaign."
+                        )
+                    }
                 }
             } else {
                 items(filteredCampaigns, key = { it.id }) { campaign ->
-                    FundraisingCampaignCard(
-                        campaign = campaign,
-                        onOpenDetails = { inspectedCampaignId = campaign.id },
-                        onSimulateContributionClick = { contributeTargetCampaignId = campaign.id }
-                    )
+                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                        FundraisingCampaignCard(
+                            campaign = campaign,
+                            onOpenDetails = { inspectedCampaignId = campaign.id },
+                            onSimulateContributionClick = { contributeTargetCampaignId = campaign.id }
+                        )
+                    }
                 }
             }
         }

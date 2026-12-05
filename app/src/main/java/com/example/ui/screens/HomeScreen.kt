@@ -1,6 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,38 +25,50 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Air
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Eco
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.VolunteerActivism
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.AnnouncementEntity
 import com.example.data.CommunityPostEntity
 import com.example.data.FundraisingCampaignEntity
@@ -56,32 +76,31 @@ import com.example.data.HelpRequestEntity
 import com.example.data.LostFoundItemEntity
 import com.example.data.StudentProfileEntity
 import com.example.data.StudyResourceEntity
+import com.example.ui.components.AwaazCategoryChip
 import com.example.ui.components.AwaazEmptyState
-import com.example.ui.components.AwaazHeroSloganSection
-import com.example.ui.components.AwaazLeafCardShape
-import com.example.ui.components.AwaazPillSearchBar
 import com.example.ui.components.AwaazStaggeredReveal
-import com.example.ui.components.AwaazStatusBadge
+import com.example.ui.components.AwaazSupportHeroBanner
 import com.example.ui.components.AwaazTopBrandBar
-import com.example.ui.components.CommunityStoryBannerArtwork
-import com.example.ui.components.GetHelpCardBackgroundArtwork
-import com.example.ui.components.GetHelpHeroIllustration
-import com.example.ui.components.HelpSomeoneCardBackgroundArtwork
-import com.example.ui.components.ReportProblemBubbleIcon
-import com.example.ui.components.ReportProblemCardBackgroundArtwork
 import com.example.ui.components.awaazBounceClick
-import com.example.ui.theme.AwaazBorderBrown
 import com.example.ui.theme.AwaazCreamBg
 import com.example.ui.theme.AwaazDeepChocolate
+import com.example.ui.theme.AwaazEspresso
 import com.example.ui.theme.AwaazIvorySurface
+import com.example.ui.theme.AwaazLiveRed
 import com.example.ui.theme.AwaazMutedBrown
+import com.example.ui.theme.AwaazOnlineGreen
+import com.example.ui.theme.AwaazPeachSurface
 import com.example.ui.theme.AwaazSoftPeach
 import com.example.ui.theme.AwaazSubtleBorder
-import com.example.ui.theme.AwaazTerracotta
-import com.example.ui.theme.AwaazWarmCocoa
-import com.example.ui.theme.AwaazWarmSand
 import com.example.ui.theme.OutfitFamily
 import com.example.viewmodel.AwaazDestination
+import kotlinx.coroutines.delay
+
+private data class SupportTopicPill(
+    val label: String,
+    val icon: ImageVector,
+    val subtitle: String
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,8 +120,28 @@ fun HomeScreen(
     onMarkAnnouncementRead: (AnnouncementEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var homeSearchQuery by rememberSaveable { mutableStateOf("") }
     var showNotificationsSheet by rememberSaveable { mutableStateOf(false) }
+    var selectedTopic by rememberSaveable { mutableStateOf("Anxiety") }
+
+    // Interactive 1-minute (60s) Guided Breathing state
+    var isBreathingActive by rememberSaveable { mutableStateOf(false) }
+    var breathingSecondsElapsed by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(isBreathingActive) {
+        while (isBreathingActive) {
+            delay(1000L)
+            if (breathingSecondsElapsed < 60) {
+                breathingSecondsElapsed += 1
+            } else {
+                isBreathingActive = false
+                breathingSecondsElapsed = 0
+            }
+        }
+    }
+
+    val motivationalQuote = rememberSaveable {
+        AWAAZ_MOTIVATIONAL_QUOTES.random()
+    }
 
     val unreadAnnouncements = announcements.count { !it.isRead }
     val userInitials = (currentUser?.name ?: "Student")
@@ -112,539 +151,511 @@ fun HomeScreen(
         .joinToString("") { it.first().uppercase() }
         .ifEmpty { "ST" }
 
-    val featuredCampaign = campaigns.firstOrNull()
-    val motivationalQuote = rememberSaveable {
-        AWAAZ_MOTIVATIONAL_QUOTES.random()
-    }
+    val topics = listOf(
+        SupportTopicPill("Anxiety", Icons.Outlined.Eco, "Now: Peer Support • Anxiety Care"),
+        SupportTopicPill("Stress", Icons.Outlined.Cloud, "Now: Peer Support • Exam Stress"),
+        SupportTopicPill("Studies", Icons.Outlined.MenuBook, "Now: Academic & Study Help"),
+        SupportTopicPill("Family", Icons.Outlined.Home, "Now: Life & Accommodation")
+    )
+    val activeTopicObj = topics.firstOrNull { it.label == selectedTopic } ?: topics.first()
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(AwaazCreamBg)
             .testTag("home_screen_list"),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // 1. Top AWAAZ Brand Bar
+        // 1. Top AWAAZ Brand Bar with Speaker Emblem, Verified Seal, Greeting & Avatar
         item {
             AwaazStaggeredReveal(index = 0) {
                 AwaazTopBrandBar(
                     unreadCount = unreadAnnouncements,
                     onNotificationClick = { showNotificationsSheet = true },
                     onProfileClick = onOpenOwnProfile,
-                    userInitials = userInitials
+                    userInitials = userInitials,
+                    userName = currentUser?.name ?: "Student",
+                    avatarUri = currentUser?.avatarUri
                 )
             }
         }
 
-        // 2. Expressive Two-Tone Hero Slogan & Search Bar
+        // 2. Deep Mahogany Hero Support Banner ("You are not alone" / "Talk Now")
         item {
             AwaazStaggeredReveal(index = 1) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    AwaazHeroSloganSection()
-                    Spacer(modifier = Modifier.height(14.dp))
-                    AwaazPillSearchBar(
-                        query = homeSearchQuery,
-                        onQueryChange = { homeSearchQuery = it },
-                        placeholder = "Search for resources, events...",
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        testTag = "home_search_input"
-                    )
+                AwaazSupportHeroBanner(
+                    onTalkNowClick = onGetHelpNowClick
+                )
+            }
+        }
+
+        // 3. Topic Filter Pills Row (Anxiety, Stress, Studies, Family) matching Reference Image
+        item {
+            AwaazStaggeredReveal(index = 2) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(topics, key = { it.label }) { topic ->
+                        AwaazCategoryChip(
+                            label = topic.label,
+                            selected = selectedTopic == topic.label,
+                            leadingIcon = topic.icon,
+                            onClick = { selectedTopic = topic.label }
+                        )
+                    }
                 }
             }
         }
 
-        // 3. Live Search Results OR Signature Reference Image Layout
-        if (homeSearchQuery.isNotBlank()) {
-            val q = homeSearchQuery.trim().lowercase()
-            val matchedPosts = posts.filter {
-                it.title.lowercase().contains(q) || it.content.lowercase().contains(q)
-            }
-            val matchedResources = studyResources.filter {
-                it.title.lowercase().contains(q) || it.subject.lowercase().contains(q)
-            }
-            val matchedHelp = helpRequests.filter {
-                it.title.lowercase().contains(q) || it.situation.lowercase().contains(q)
-            }
-            val matchedLostFound = lostFoundItems.filter {
-                it.title.lowercase().contains(q) || it.location.lowercase().contains(q)
-            }
-
-            item {
-                Column(
+        // 4. Two Side-by-Side Interactive Cards: Support Room & 1-min Guided Breathing
+        item {
+            AwaazStaggeredReveal(index = 3) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (matchedPosts.isEmpty() && matchedResources.isEmpty() && matchedHelp.isEmpty() && matchedLostFound.isEmpty()) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = AwaazWarmSand
-                        ) {
-                            Text(
-                                text = "No matching items found.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = AwaazMutedBrown,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    }
-
-                    matchedPosts.take(3).forEach { post ->
-                        CompactSearchResultRow(
-                            badge = "Community",
-                            title = post.title,
-                            subtitle = post.category,
-                            onClick = { onOpenPostFromHome(post.id) }
-                        )
-                    }
-                    matchedResources.take(3).forEach { res ->
-                        CompactSearchResultRow(
-                            badge = "Study Note",
-                            title = res.title,
-                            subtitle = res.subject,
-                            onClick = { onNavigate(AwaazDestination.STUDY_MATERIALS) }
-                        )
-                    }
-                    matchedHelp.take(3).forEach { req ->
-                        CompactSearchResultRow(
-                            badge = "Help",
-                            title = req.title,
-                            subtitle = req.status,
-                            onClick = { onNavigate(AwaazDestination.HELP) }
-                        )
-                    }
-                    matchedLostFound.take(3).forEach { item ->
-                        CompactSearchResultRow(
-                            badge = item.type,
-                            title = item.title,
-                            subtitle = item.location,
-                            onClick = { onNavigate(AwaazDestination.LOST_FOUND) }
-                        )
-                    }
-                }
-            }
-        } else {
-            // Signature Asymmetric Hero Grid from Reference Image with Spring Bounce & Staggered Reveal
-            item {
-                AwaazStaggeredReveal(index = 2) {
-                    Column {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Row(
+                    // Left Card: Peer Support / Voice Room Card
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(186.dp)
+                            .awaazBounceClick { onNavigate(AwaazDestination.HELP) }
+                            .testTag("hero_help_someone_card"),
+                        shape = RoundedCornerShape(22.dp),
+                        color = AwaazIvorySurface,
+                        border = BorderStroke(0.9.dp, AwaazSubtleBorder),
+                        shadowElevation = 3.dp
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            // Left Tall Card: "Get Help" with Layered Background Artwork
+                            Column {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(AwaazLiveRed)
+                                    )
+                                    Text(
+                                        text = "LIVE",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.8.sp,
+                                            fontSize = 11.sp
+                                        ),
+                                        color = AwaazLiveRed
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Text(
+                                    text = "Support Hub",
+                                    fontFamily = OutfitFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 19.sp,
+                                    color = AwaazDeepChocolate
+                                )
+
+                                Spacer(modifier = Modifier.height(4.dp))
+
+                                AnimatedContent(
+                                    targetState = activeTopicObj.subtitle,
+                                    transitionSpec = {
+                                        fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                                    },
+                                    label = "topic_subtitle"
+                                ) { subtitleText ->
+                                    Text(
+                                        text = subtitleText,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 11.5.sp,
+                                            lineHeight = 15.sp
+                                        ),
+                                        color = AwaazMutedBrown,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            // Deep Espresso "Join Now >" Pill Button
                             Surface(
                                 modifier = Modifier
-                                    .weight(1.12f)
-                                    .awaazBounceClick(onClick = onGetHelpNowClick)
-                                    .testTag("hero_get_help_card"),
-                                shape = RoundedCornerShape(22.dp),
-                                color = AwaazIvorySurface,
-                                shadowElevation = 2.dp,
-                                border = BorderStroke(0.9.dp, AwaazSubtleBorder)
+                                    .fillMaxWidth()
+                                    .awaazBounceClick { onNavigate(AwaazDestination.HELP) },
+                                shape = RoundedCornerShape(50),
+                                color = AwaazEspresso
                             ) {
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    GetHelpCardBackgroundArtwork(
-                                        modifier = Modifier.matchParentSize()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Join Now",
+                                        fontFamily = OutfitFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        color = Color.White
                                     )
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 16.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            text = "Get Help",
-                                            fontFamily = OutfitFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 20.sp,
-                                            color = AwaazDeepChocolate,
-                                            modifier = Modifier.align(Alignment.Start)
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        GetHelpHeroIllustration(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(112.dp)
-                                        )
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Button(
-                                            onClick = onGetHelpNowClick,
-                                            shape = RoundedCornerShape(50),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = AwaazTerracotta,
-                                                contentColor = AwaazIvorySurface
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 9.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("get_help_now_button")
-                                        ) {
-                                            Text(
-                                                text = "Get Help Now",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = AwaazIvorySurface,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = "Confidential support for well-being, academics, and life.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = AwaazDeepChocolate,
-                                            textAlign = TextAlign.Center,
-                                            lineHeight = 15.sp
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Right Stacked Asymmetric Leaf Cards: "Report a Problem" & "Help Someone"
-                            Column(
-                                modifier = Modifier
-                                    .weight(0.95f)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(112.dp)
-                                        .clip(AwaazLeafCardShape)
-                                        .awaazBounceClick(onClick = onReportProblemClick)
-                                        .testTag("hero_report_problem_card"),
-                                    shape = AwaazLeafCardShape,
-                                    color = AwaazSoftPeach,
-                                    shadowElevation = 2.dp
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        ReportProblemCardBackgroundArtwork(
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(16.dp)
-                                        ) {
-                                            ReportProblemBubbleIcon(
-                                                tint = AwaazDeepChocolate,
-                                                modifier = Modifier.align(Alignment.TopEnd)
-                                            )
-                                            Text(
-                                                text = "Report a\nProblem",
-                                                fontFamily = OutfitFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 17.sp,
-                                                lineHeight = 21.sp,
-                                                color = AwaazDeepChocolate,
-                                                modifier = Modifier.align(Alignment.BottomStart)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(112.dp)
-                                        .clip(AwaazLeafCardShape)
-                                        .awaazBounceClick { onNavigate(AwaazDestination.HELP) }
-                                        .testTag("hero_help_someone_card"),
-                                    shape = AwaazLeafCardShape,
-                                    color = AwaazWarmCocoa,
-                                    shadowElevation = 2.dp
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        HelpSomeoneCardBackgroundArtwork(
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(16.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.VolunteerActivism,
-                                                contentDescription = "Help Someone",
-                                                tint = AwaazIvorySurface,
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .align(Alignment.TopEnd)
-                                            )
-                                            Text(
-                                                text = "Help\nSomeone",
-                                                fontFamily = OutfitFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 17.sp,
-                                                lineHeight = 21.sp,
-                                                color = AwaazIvorySurface,
-                                                modifier = Modifier.align(Alignment.BottomStart)
-                                            )
-                                        }
-                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            // 4. Double-Framed Motivational Banner with Random Quote on App Open & View Request
-            item {
-                AwaazStaggeredReveal(index = 3) {
-                    Column {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .awaazBounceClick {
-                                    onNavigate(AwaazDestination.HELP)
+                    // Right Card: Working Interactive 1-min Breathing Guided Exercise
+                    val breathingProgress = if (isBreathingActive) {
+                        (breathingSecondsElapsed / 60f).coerceIn(0.05f, 1f)
+                    } else {
+                        0.60f
+                    }
+                    val animatedProgress by animateFloatAsState(
+                        targetValue = breathingProgress,
+                        animationSpec = tween(450, easing = FastOutSlowInEasing),
+                        label = "breathing_arc_progress"
+                    )
+                    val breathingPhaseCue = when {
+                        !isBreathingActive -> "Guided exercise • Calm down"
+                        (breathingSecondsElapsed % 12) < 4 -> "Inhale gently through nose..."
+                        (breathingSecondsElapsed % 12) < 8 -> "Hold your breath softly..."
+                        else -> "Exhale slowly & release..."
+                    }
+                    val displayPercent = if (isBreathingActive) {
+                        "${((breathingSecondsElapsed / 60f) * 100).toInt()}%"
+                    } else {
+                        "60%"
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(186.dp)
+                            .awaazBounceClick {
+                                if (isBreathingActive) {
+                                    isBreathingActive = false
+                                } else {
+                                    breathingSecondsElapsed = 0
+                                    isBreathingActive = true
                                 }
-                                .testTag("featured_community_story_card"),
-                            shape = RoundedCornerShape(22.dp),
-                            color = AwaazIvorySurface,
-                            border = BorderStroke(1.3.dp, AwaazBorderBrown),
-                            shadowElevation = 2.dp
+                            }
+                            .testTag("breathing_exercise_card"),
+                        shape = RoundedCornerShape(22.dp),
+                        color = AwaazIvorySurface,
+                        border = BorderStroke(0.9.dp, AwaazSubtleBorder),
+                        shadowElevation = 3.dp
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
+                            Column {
+                                Icon(
+                                    imageVector = Icons.Outlined.Air,
+                                    contentDescription = "Breathing Exercise",
+                                    tint = AwaazDeepChocolate,
+                                    modifier = Modifier.size(22.dp)
+                                )
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                Text(
+                                    text = "1-min Breathing",
+                                    fontFamily = OutfitFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 18.sp,
+                                    color = AwaazDeepChocolate,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Spacer(modifier = Modifier.height(4.dp))
+
+                                Text(
+                                    text = breathingPhaseCue,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 15.sp
+                                    ),
+                                    color = if (isBreathingActive) AwaazOnlineGreen else AwaazMutedBrown,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            // Interactive Circular Arc Gauge ("60% / Start") matching Reference Image
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(7.dp)
-                                    .height(182.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .height(68.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                CommunityStoryBannerArtwork(modifier = Modifier.fillMaxSize())
+                                Canvas(modifier = Modifier.size(64.dp)) {
+                                    val stroke = 5.5.dp.toPx()
+                                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                                    val topLeft = Offset(stroke / 2f, stroke / 2f)
 
-                                // Top-left Quote of the Day tag
-                                Surface(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(14.dp),
-                                    shape = RoundedCornerShape(50),
-                                    color = Color(0x38FFF6EB),
-                                    border = BorderStroke(0.8.dp, Color(0x55FFF6EB))
+                                    // Warm tan track arc
+                                    drawArc(
+                                        color = Color(0xFFE3D3C3),
+                                        startAngle = 140f,
+                                        sweepAngle = 260f,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                    )
+
+                                    // Deep espresso progress arc
+                                    drawArc(
+                                        color = AwaazEspresso,
+                                        startAngle = 140f,
+                                        sweepAngle = 260f * animatedProgress,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                    )
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(top = 6.dp)
                                 ) {
                                     Text(
-                                        text = "QUOTE OF THE DAY",
+                                        text = displayPercent,
+                                        fontFamily = OutfitFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.sp,
+                                        color = AwaazDeepChocolate
+                                    )
+                                    Text(
+                                        text = if (isBreathingActive) "Stop" else "Start",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.9.sp
-                                        ),
-                                        color = Color(0xFFFFF6EB),
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-
-                                // Centered Motivational Quote
-                                Text(
-                                    text = "“$motivationalQuote”",
-                                    fontFamily = OutfitFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    lineHeight = 23.sp,
-                                    color = Color.White,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 22.dp)
-                                )
-
-                                // Bottom-left View request button
-                                Surface(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(14.dp),
-                                    shape = RoundedCornerShape(50),
-                                    color = AwaazTerracotta
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "View request",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Color.White,
+                                            fontSize = 10.5.sp,
                                             fontWeight = FontWeight.SemiBold
-                                        )
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
+                                        ),
+                                        color = AwaazMutedBrown
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+        }
 
-            if (featuredCampaign != null) {
-                item {
-                    AwaazStaggeredReveal(index = 4) {
-                        Column {
-                            Spacer(modifier = Modifier.height(18.dp))
-                            SectionHeaderRow(
-                                title = "Active Campaign",
-                                actionLabel = "See all",
-                                onActionClick = { onNavigate(AwaazDestination.FUNDRAISING) }
-                            )
-                            val progress = (featuredCampaign.raisedAmount / featuredCampaign.goalAmount)
-                                .toFloat()
-                                .coerceIn(0f, 1f)
-
-                            Surface(
+        // 5. Campus Features Quick Access Row (Lost & Found, Study Notes, Fundraising)
+        item {
+            AwaazStaggeredReveal(index = 4) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Campus Hub",
+                            fontFamily = OutfitFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 19.sp,
+                            color = AwaazDeepChocolate
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp)
-                                    .clickable { onNavigate(AwaazDestination.FUNDRAISING) },
-                                shape = RoundedCornerShape(16.dp),
-                                color = AwaazIvorySurface,
-                                border = BorderStroke(1.dp, AwaazSubtleBorder)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(AwaazOnlineGreen)
+                            )
+                            Text(
+                                text = "Offline local storage active",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.5.sp
+                                ),
+                                color = AwaazOnlineGreen
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CampusFeatureMiniCard(
+                            icon = Icons.Outlined.Inventory2,
+                            title = "Lost & Found",
+                            subtitle = "Report items",
+                            onClick = onReportProblemClick,
+                            testTag = "hero_report_problem_card",
+                            modifier = Modifier.weight(1f)
+                        )
+                        CampusFeatureMiniCard(
+                            icon = Icons.Outlined.MenuBook,
+                            title = "Study Notes",
+                            subtitle = "Share materials",
+                            onClick = { onNavigate(AwaazDestination.STUDY_MATERIALS) },
+                            testTag = "home_study_notes_card",
+                            modifier = Modifier.weight(1f)
+                        )
+                        CampusFeatureMiniCard(
+                            icon = Icons.Outlined.VolunteerActivism,
+                            title = "Fundraising",
+                            subtitle = "Support peers",
+                            onClick = { onNavigate(AwaazDestination.FUNDRAISING) },
+                            testTag = "home_fundraising_card",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 6. "Stories" & Quote of the Day Section matching the bottom card in the Reference Image
+        item {
+            AwaazStaggeredReveal(index = 5) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Stories",
+                            fontFamily = OutfitFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 20.sp,
+                            color = AwaazDeepChocolate
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .awaazBounceClick { onNavigate(AwaazDestination.COMMUNITY) }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "See all",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp
+                                ),
+                                color = AwaazDeepChocolate
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "See all stories",
+                                tint = AwaazDeepChocolate,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Horizontal Story / Quote of the Day Card matching the exact bottom card in Reference Image
+                    val latestUserPost = posts.firstOrNull()
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .awaazBounceClick {
+                                if (latestUserPost != null) {
+                                    onOpenPostFromHome(latestUserPost.id)
+                                } else {
+                                    onNavigate(AwaazDestination.COMMUNITY)
+                                }
+                            }
+                            .testTag("featured_community_story_card"),
+                        shape = RoundedCornerShape(22.dp),
+                        color = AwaazIvorySurface,
+                        border = BorderStroke(0.9.dp, AwaazSubtleBorder),
+                        shadowElevation = 3.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.awaaz_story_thumb),
+                                contentDescription = "Story thumbnail",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .width(102.dp)
+                                    .height(78.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text(
-                                        text = featuredCampaign.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AwaazDeepChocolate
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    LinearProgressIndicator(
-                                        progress = { progress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp)
-                                            .clip(RoundedCornerShape(50)),
-                                        color = AwaazTerracotta,
-                                        trackColor = AwaazWarmSand,
-                                        strokeCap = StrokeCap.Round
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "PKR ${featuredCampaign.raisedAmount.toInt()} / ${featuredCampaign.goalAmount.toInt()}",
-                                        style = MaterialTheme.typography.labelMedium,
+                                Text(
+                                    text = latestUserPost?.category ?: "Quote of the Day",
+                                    style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = FontWeight.SemiBold,
-                                        color = AwaazDeepChocolate
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (helpRequests.isNotEmpty()) {
-                item {
-                    AwaazStaggeredReveal(index = 5) {
-                        Column {
-                            Spacer(modifier = Modifier.height(18.dp))
-                            SectionHeaderRow(
-                                title = "Recent Help Requests",
-                                actionLabel = "See all",
-                                onActionClick = { onNavigate(AwaazDestination.HELP) }
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                helpRequests.take(2).forEach { req ->
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onNavigate(AwaazDestination.HELP) },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = AwaazIvorySurface,
-                                        border = BorderStroke(1.dp, AwaazSubtleBorder)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = req.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = AwaazDeepChocolate,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            AwaazStatusBadge(status = req.status)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (studyResources.isNotEmpty()) {
-                item {
-                    AwaazStaggeredReveal(index = 6) {
-                        Column {
-                            Spacer(modifier = Modifier.height(18.dp))
-                            SectionHeaderRow(
-                                title = "Shared Study Notes",
-                                actionLabel = "Open",
-                                onActionClick = { onNavigate(AwaazDestination.STUDY_MATERIALS) }
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                studyResources.take(2).forEach { resource ->
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onNavigate(AwaazDestination.STUDY_MATERIALS) },
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = AwaazIvorySurface,
-                                        border = BorderStroke(1.dp, AwaazSubtleBorder)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Description,
-                                                contentDescription = null,
-                                                tint = AwaazTerracotta,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Text(
-                                                text = resource.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = AwaazDeepChocolate,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
+                                        fontSize = 12.sp
+                                    ),
+                                    color = AwaazMutedBrown
+                                )
+                                Text(
+                                    text = latestUserPost?.title ?: "“$motivationalQuote”",
+                                    fontFamily = OutfitFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.5.sp,
+                                    lineHeight = 20.sp,
+                                    color = AwaazDeepChocolate,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (latestUserPost != null) {
+                                        "By ${latestUserPost.authorName} • Tap to read"
+                                    } else {
+                                        "Daily reflection • Tap to share in Community"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 11.5.sp
+                                    ),
+                                    color = AwaazMutedBrown,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -709,80 +720,61 @@ fun HomeScreen(
 }
 
 @Composable
-private fun SectionHeaderRow(
-    title: String,
-    actionLabel: String,
-    onActionClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = AwaazDeepChocolate
-        )
-        TextButton(onClick = onActionClick) {
-            Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = AwaazTerracotta
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompactSearchResultRow(
-    badge: String,
+private fun CampusFeatureMiniCard(
+    icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .awaazBounceClick(onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(18.dp),
         color = AwaazIvorySurface,
-        border = BorderStroke(1.dp, AwaazSubtleBorder)
+        border = BorderStroke(0.9.dp, AwaazSubtleBorder),
+        shadowElevation = 2.dp
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = badge.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AwaazTerracotta,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = AwaazDeepChocolate,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AwaazMutedBrown
-                )
+            Surface(
+                modifier = Modifier.size(34.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = AwaazPeachSurface,
+                border = BorderStroke(0.8.dp, AwaazSoftPeach)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = AwaazEspresso,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = "Open",
-                tint = AwaazTerracotta,
-                modifier = Modifier.size(18.dp)
+            Text(
+                text = title,
+                fontFamily = OutfitFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.5.sp,
+                color = AwaazDeepChocolate,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp
+                ),
+                color = AwaazMutedBrown,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -802,4 +794,3 @@ private val AWAAZ_MOTIVATIONAL_QUOTES = listOf(
     "Empathy is the strongest bridge between two minds on campus.",
     "We rise highest when we reach back to help someone else climb."
 )
-

@@ -175,94 +175,100 @@ fun StudyMaterialsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = AwaazDeepChocolate
+                com.example.ui.components.AwaazStaggeredReveal(index = 0) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = AwaazDeepChocolate
+                                )
+                            }
+                            Text(
+                                text = "Study Materials",
+                                style = MaterialTheme.typography.displayMedium,
+                                color = AwaazDeepChocolate
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        AwaazPillSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = "Search notes, past papers, or subjects...",
+                            testTag = "study_resources_search_input"
                         )
                     }
-                    Text(
-                        text = "Notes & Study Materials",
-                        style = MaterialTheme.typography.displayMedium,
-                        color = AwaazDeepChocolate
-                    )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Share lecture notes, solved past papers, textbooks, and study guides by department and semester.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AwaazMutedBrown
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                AwaazPillSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = "Search by subject, course code, title, or department...",
-                    testTag = "study_resources_search_input"
-                )
             }
 
             // Category & Favorites Filter Row
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        AwaazCategoryChip(
-                            label = if (favoritesOnly) "★ Saved Favorites" else "☆ Saved Favorites",
-                            selected = favoritesOnly,
-                            onClick = { favoritesOnly = !favoritesOnly }
-                        )
-                    }
-                    items(RESOURCE_CATEGORIES) { cat ->
-                        AwaazCategoryChip(
-                            label = cat,
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(DEPARTMENTS_LIST) { dept ->
-                        AwaazCategoryChip(
-                            label = dept,
-                            selected = selectedDepartment == dept,
-                            onClick = { selectedDepartment = dept }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(SEMESTERS_LIST) { sem ->
-                        AwaazCategoryChip(
-                            label = sem,
-                            selected = selectedSemester == sem,
-                            onClick = { selectedSemester = sem }
-                        )
+                com.example.ui.components.AwaazStaggeredReveal(index = 1) {
+                    Column {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                AwaazCategoryChip(
+                                    label = if (favoritesOnly) "★ Saved Favorites" else "☆ Saved Favorites",
+                                    selected = favoritesOnly,
+                                    onClick = { favoritesOnly = !favoritesOnly }
+                                )
+                            }
+                            items(RESOURCE_CATEGORIES) { cat ->
+                                AwaazCategoryChip(
+                                    label = cat,
+                                    selected = selectedCategory == cat,
+                                    onClick = { selectedCategory = cat }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(DEPARTMENTS_LIST) { dept ->
+                                AwaazCategoryChip(
+                                    label = dept,
+                                    selected = selectedDepartment == dept,
+                                    onClick = { selectedDepartment = dept }
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(SEMESTERS_LIST) { sem ->
+                                AwaazCategoryChip(
+                                    label = sem,
+                                    selected = selectedSemester == sem,
+                                    onClick = { selectedSemester = sem }
+                                )
+                            }
+                        }
                     }
                 }
             }
 
             if (filteredResources.isEmpty()) {
                 item {
-                    AwaazEmptyState(
-                        icon = Icons.Outlined.MenuBook,
-                        title = "No matching study materials",
-                        subtitle = "Try resetting your department or semester filters, or upload a new PDF document."
-                    )
+                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                        AwaazEmptyState(
+                            icon = Icons.Outlined.MenuBook,
+                            title = "No study materials yet",
+                            subtitle = "Tap Upload PDF / Notes to share resources."
+                        )
+                    }
                 }
             } else {
                 items(filteredResources, key = { it.id }) { resource ->
-                    StudyResourceCard(
-                        resource = resource,
-                        onOpenPreview = {
-                            onRecordOpenOrDownload(resource)
-                            inspectedResourceId = resource.id
-                        },
-                        onToggleFavorite = { onToggleFavorite(resource) },
-                        onDeleteClick = { resourceToDeleteId = resource.id }
-                    )
+                    com.example.ui.components.AwaazStaggeredReveal(index = 2) {
+                        StudyResourceCard(
+                            resource = resource,
+                            onOpenPreview = {
+                                onRecordOpenOrDownload(resource)
+                                inspectedResourceId = resource.id
+                            },
+                            onToggleFavorite = { onToggleFavorite(resource) },
+                            onDeleteClick = { resourceToDeleteId = resource.id }
+                        )
+                    }
                 }
             }
         }
